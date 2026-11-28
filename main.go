@@ -25,6 +25,7 @@ import (
 	"bugzia-notes/internal/hotkey"
 	"bugzia-notes/internal/instance"
 	"bugzia-notes/internal/model"
+	"bugzia-notes/internal/quote"
 	"bugzia-notes/internal/settingsui"
 	"bugzia-notes/internal/store"
 	"bugzia-notes/internal/updater"
@@ -53,8 +54,11 @@ func main() {
 	ctl := wm.NewController(ops, st)
 	ops.ctl = ctl
 
+	// toggleMottoFn 语录面板入口闭包（v4.4.0）：声明在前、app/svc 就绪后赋值；
+	// 闭包捕获变量本身，热键注册（rebindHotkeys）时必已就绪
+	var toggleMottoFn func()
 	hotkeyFire := func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn) })
 	}
 
 	// 更新器：GitHub Releases 检查 + 自更新
@@ -67,7 +71,7 @@ func main() {
 		Current:   settingsui.Version,
 	}
 
-	svc := settingsui.NewService(st, ctl, hotkeyMgr, hotkeyFire, picDir)
+	svc := settingsui.NewService(st, ctl, hotkeyMgr, hotkeyFire, picDir, quote.ResolveDBPath(userConfigDirSafe()))
 
 	app := application.New(application.Options{
 		Name: "bugzia-notes",
@@ -86,6 +90,7 @@ func main() {
 	ops.app = app
 	svc.SetUpdateCheck(func(manual bool) map[string]any { return updateFlow(upd, app, manual) })
 	svc.SetOpenChangelog(func() { openChangelog(app) })
+	toggleMottoFn = func() { toggleMotto(app, svc) }
 
 	// 首次运行（本应用尚无 settings.json）自动迁移 bugzia 配置
 	//（便签样式默认 + 便签三键；summon 属输入条不迁移）
@@ -98,7 +103,7 @@ func main() {
 		}
 	}
 
-	initTray(app)
+	initTray(app, svc)
 	wireNoteEvents(app, ctl, picDir)
 
 	// 自启动条目自愈：exe 被挪动后把 Run 值整串重写为当前路径
@@ -108,7 +113,7 @@ func main() {
 	}
 
 	// 全局快捷键（默认键位沿用 bugzia；设置窗口可改）
-	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl)
+	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl, toggleMottoFn)
 
 	// 恢复便签。必须放后台 goroutine：同步调用会让 HWNDByTitleWait
 	// 阻塞 main goroutine，而窗口要等下面的 app.Run() 启动主循环才真正
@@ -167,7 +172,7 @@ func gcPictures(dir string, st *store.Store) {
 	}
 }
 
-func dispatchHotkey(ctl *wm.Controller, id int) {
+func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn func()) {
 	switch id {
 	case hotkey.IDToggle:
 		ctl.ToggleMainSet() // v2.2.0：集合切换（主便签 + 自由便签），辅助键不受影响
@@ -185,17 +190,21 @@ func dispatchHotkey(ctl *wm.Controller, id int) {
 		ctl.ToggleSlot(4)
 	case hotkey.IDAux5:
 		ctl.ToggleSlot(5)
+	case hotkey.IDMotto:
+		if toggleMottoFn != nil { // 装配早期理论上不会触发，守卫兜底
+			toggleMottoFn() // v4.4.0：语录面板召唤/收起
+		}
 	}
 }
 
-func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller) {
+func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller, toggleMottoFn func()) {
 	binds, err := hotkey.ParseAll(hs)
 	if err != nil {
 		log.Printf("默认快捷键解析失败（忽略）: %v", err)
 		return
 	}
 	for id, rerr := range mgr.Apply(binds, func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn) })
 	}) {
 		// 键位被占用（例如 bugzia 桌面助手在运行）时降级：其余键照常生效
 		log.Printf("[hotkey] %s 注册失败（可能被 bugzia 或其他程序占用）: %v",
@@ -203,7 +212,7 @@ func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Control
 	}
 }
 
-func initTray(app *application.App) {
+func initTray(app *application.App, svc *settingsui.Service) {
 	tray := app.SystemTray.New()
 	menu := application.NewMenu()
 	mk := func(label string, fn func()) *application.MenuItem {
@@ -215,6 +224,7 @@ func initTray(app *application.App) {
 	}
 	_ = mk("回收站", func() { openTrash(app) })
 	_ = mk("记事簿", func() { openLogbook(app) })
+	_ = mk("语录", func() { toggleMotto(app, svc) })
 	_ = mk("设置", func() { openSettings(app) })
 	menu.AddSeparator()
 	quitBtn := menu.Add("退出")
@@ -288,6 +298,72 @@ func openLogbook(app *application.App) {
 		Height:          560,
 		DevToolsEnabled: true,
 	})
+}
+
+// ── 语录面板（v4.4.0）────────────────────────────────────────────
+
+// mottoPos 语录面板进程内位置记忆：WindowDidMove 更新，收起再召唤回同一
+// 位置；不跨重启持久化。
+var mottoPos struct {
+	x, y int
+	set  bool
+}
+
+// toggleMotto 语录面板召唤/收起（快捷键 alt+0 与托盘「语录」同一入口）：
+// 窗口不存在 → 建窗（置顶，记忆位置或默认居中；首屏数据由前端 load 拉取）；
+// 隐藏 → 读库后 Show+Focus 并推 motto:hydrate（重新洗牌）；可见 → Hide。
+// 读库走 goroutine（busy_timeout 最坏 2s，不能卡主线程），完成后 InvokeAsync
+// 回主线程发事件。
+func toggleMotto(app *application.App, svc *settingsui.Service) {
+	win := lookupWindow(app, "motto")
+	if win == nil {
+		createMottoWindow(app)
+		return
+	}
+	if win.IsVisible() {
+		win.Hide()
+		return
+	}
+	win.Show()
+	win.Focus()
+	go func() {
+		payload := svc.ListMottos()
+		application.InvokeAsync(func() {
+			if w := lookupWindow(app, "motto"); w != nil {
+				w.EmitEvent("motto:hydrate", payload)
+			}
+		})
+	}()
+}
+
+// createMottoWindow 建语录面板窗口（便签风格：无边框透明玫红圆角 360x220）。
+// 首屏数据由前端页面 load 经 Service.ListMottos 拉取——建窗后立即 EmitEvent
+// 会在 webview 就绪前丢失（同便签 hydrate 时序教训）；此后每次召唤由
+// toggleMotto 推 motto:hydrate（此时窗口早已就绪）。
+func createMottoWindow(app *application.App) {
+	opts := application.WebviewWindowOptions{
+		Name:            "motto",
+		Title:           "bugzia-notes 语录",
+		URL:             "/motto.html",
+		Width:           360,
+		Height:          220,
+		Frameless:       true,
+		BackgroundType:  application.BackgroundTypeTransparent,
+		DevToolsEnabled: true,
+		// 无记忆位置时不给 X/Y：默认 WindowCentered 主屏居中
+	}
+	if mottoPos.set {
+		opts.X, opts.Y = mottoPos.x, mottoPos.y
+		opts.InitialPosition = application.WindowXY
+	}
+	win := app.Window.NewWithOptions(opts)
+	win.SetAlwaysOnTop(true)
+	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
+		mx, my := win.Position()
+		mottoPos.x, mottoPos.y, mottoPos.set = mx, my, true
+	})
+	win.Show()
+	win.Focus()
 }
 
 func lookupWindow(app *application.App, name string) *application.WebviewWindow {
@@ -863,6 +939,16 @@ func appRelDir(name string) string {
 }
 
 func configDir() string { return appRelDir("data") }
+
+// userConfigDirSafe os.UserConfigDir 失败返回空串（quote.ResolveDBPath
+// 空串回退默认 D 盘路径）。
+func userConfigDirSafe() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return dir
+}
 
 func pictureDir() string { return appRelDir("picture") }
 

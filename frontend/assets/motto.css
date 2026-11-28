@@ -1,0 +1,68 @@
+/* 语录面板：便签风格移植（无边框透明玫红圆角白字，恒置顶悬浮）。
+   整面可拖动（--wails-draggable: drag），句子区超高内部滚动。 */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  height: 100%;
+  overflow: hidden;
+}
+
+.motto-root {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(201, 88, 119, 0.9);
+  color: #fff;
+  border-radius: 10px;
+  padding: 18px 20px 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  user-select: none;
+  overflow: hidden;
+  --wails-draggable: drag;
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.motto-quote {
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+.motto-quote::-webkit-scrollbar {
+  width: 6px;
+}
+
+.motto-quote::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+
+.motto-source {
+  flex: 0 0 auto;
+  margin-top: 10px;
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+.motto-source:empty {
+  display: none;
+}
+
+.motto-hint {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  text-align: right;
+  font-size: 11px;
+  opacity: 0.55;
+}

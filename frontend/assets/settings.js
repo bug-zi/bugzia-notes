@@ -14,7 +14,7 @@ const bgColor = $("bg-color");
 const hk = {
   toggle: $("hk-toggle"), main: $("hk-main"), destroy: $("hk-destroy"),
   aux1: $("hk-aux1"), aux2: $("hk-aux2"), aux3: $("hk-aux3"),
-  aux4: $("hk-aux4"), aux5: $("hk-aux5"),
+  aux4: $("hk-aux4"), aux5: $("hk-aux5"), motto: $("hk-motto"),
 };
 let applying = false;
 
@@ -132,6 +132,7 @@ $("apply-hotkeys").addEventListener("click", async () => {
       aux1: hk.aux1.value.trim(), aux2: hk.aux2.value.trim(),
       aux3: hk.aux3.value.trim(), aux4: hk.aux4.value.trim(),
       aux5: hk.aux5.value.trim(),
+      motto: hk.motto.value.trim(),
     });
     if (r.error) {
       msg.textContent = r.error;
@@ -240,6 +241,7 @@ async function init() {
     hk.aux3.value = s.hotkeys?.aux3 ?? "alt+3";
     hk.aux4.value = s.hotkeys?.aux4 ?? "alt+4";
     hk.aux5.value = s.hotkeys?.aux5 ?? "alt+5";
+    hk.motto.value = s.hotkeys?.motto ?? "alt+0";
     const ac = s.aux_colors ?? [];
     auxInputs.forEach((el, i) => {
       el.value = ac[i] ? rgbToHex(ac[i]) : defaultAuxHex[i];

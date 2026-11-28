@@ -107,6 +107,18 @@ export function ListDone() {
 }
 
 /**
+ * ListMottos 语录面板数据（沉淀区句子全量，前端首屏 load 经 Call.ByName
+ * 拉取；此后每次召唤由 main 推 motto:hydrate 重新洗牌）。error 非空时前端
+ * 显示错误文案，不再重试（下次召唤自然重读）。
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function ListMottos() {
+    return $Call.ByID(3308037760).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * ListRecycle 回收站条目快照（新到旧），回收站窗口经 Call.ByName 调用。
  * @returns {$CancellablePromise<model$0.RecycleEntry[]>}
  */

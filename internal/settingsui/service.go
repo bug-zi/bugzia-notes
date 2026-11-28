@@ -3,6 +3,7 @@
 package settingsui
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,12 +12,13 @@ import (
 	"bugzia-notes/internal/hotkey"
 	"bugzia-notes/internal/importx"
 	"bugzia-notes/internal/model"
+	"bugzia-notes/internal/quote"
 	"bugzia-notes/internal/store"
 	"bugzia-notes/internal/wm"
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v4.3.0"
+const Version = "v4.4.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -27,11 +29,13 @@ type Service struct {
 	check  func(manual bool) map[string]any // 更新检查回调（main 注入，含弹框与重启流程）
 	open   func() // 打开更新日志窗口回调（main 注入，单例窗口）
 	picDir string // 粘贴图片目录（main 注入，v4.2.0）
+	mottoPath string // bugzi_workspace 格言库路径（main 注入，v4.4.0）
 }
 
-// NewService 构建设置服务。picDir 为粘贴图片目录（v4.2.0）。
-func NewService(st *store.Store, ctl *wm.Controller, mgr *hotkey.Manager, fire func(id int), picDir string) *Service {
-	return &Service{st: st, ctl: ctl, mgr: mgr, fire: fire, picDir: picDir}
+// NewService 构建设置服务。picDir 为粘贴图片目录（v4.2.0）；mottoPath 为
+// bugzi.db 路径（v4.4.0，main 用 quote.ResolveDBPath 算好传入）。
+func NewService(st *store.Store, ctl *wm.Controller, mgr *hotkey.Manager, fire func(id int), picDir string, mottoPath string) *Service {
+	return &Service{st: st, ctl: ctl, mgr: mgr, fire: fire, picDir: picDir, mottoPath: mottoPath}
 }
 
 // GetSettings 读取当前设置（样式默认 + 键位）。
@@ -42,6 +46,21 @@ func (s *Service) Version() string { return Version }
 
 // ListRecycle 回收站条目快照（新到旧），回收站窗口经 Call.ByName 调用。
 func (s *Service) ListRecycle() []model.RecycleEntry { return s.st.RecycleEntries() }
+
+// ListMottos 语录面板数据（沉淀区句子全量，前端首屏 load 经 Call.ByName
+// 拉取；此后每次召唤由 main 推 motto:hydrate 重新洗牌）。error 非空时前端
+// 显示错误文案，不再重试（下次召唤自然重读）。
+func (s *Service) ListMottos() map[string]any {
+	items, err := quote.List(s.mottoPath)
+	if err != nil {
+		log.Println("[motto] 读取失败:", err)
+		if errors.Is(err, quote.ErrNotFound) {
+			return map[string]any{"items": []any{}, "error": "未找到格言库"}
+		}
+		return map[string]any{"items": []any{}, "error": "格言库读取失败"}
+	}
+	return map[string]any{"items": items, "error": ""}
+}
 
 // ListDone 留痕条目快照（新到旧），记事簿窗口经 Call.ByName 调用。
 func (s *Service) ListDone() []model.DoneEntry { return s.st.DoneEntries() }

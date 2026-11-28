@@ -516,6 +516,75 @@ func TestSaveSettingsRoundTripTodoCategories(t *testing.T) {
 	}
 }
 
+// settings：无 settings.json → 全默认（含语录键 alt+0，v4.4.0）。
+func TestDefaultSettingsMotto(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Motto; got != "alt+0" {
+		t.Fatalf("默认语录键应为 alt+0, 实际 %q", got)
+	}
+}
+
+// settings：旧 v2 文件无 motto 键（语录面板上线前）→ 补默认 alt+0。
+func TestLoadSettingsMottoDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Motto; got != "alt+0" {
+		t.Fatalf("旧文件缺 motto 键应补默认 alt+0, 实际 %q", got)
+	}
+}
+
+// settings：motto 键存在但空串 = 用户主动禁用，不补默认（完全信任文件值）。
+func TestLoadSettingsMottoExplicitEmptyDisabled(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n","motto":""},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Motto; got != "" {
+		t.Fatalf("显式空串 = 禁用应保持空, 实际 %q", got)
+	}
+}
+
+// settings：motto round-trip（落盘重读保持）。
+func TestSaveSettingsRoundTripMotto(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.Hotkeys.Motto = "alt+q"
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if got := s2.Settings().Hotkeys.Motto; got != "alt+q" {
+		t.Fatalf("round-trip 应保持 alt+q, 实际 %q", got)
+	}
+}
+
 // v4 迁移：主便签默认标题「便签n」→「待办事项」，content 中未配置的
 // 「【名】」标题行自动补进 todo_categories（未分类之前）；幂等。
 func TestMigrateV4MainTitleAndHeaders(t *testing.T) {

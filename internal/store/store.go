@@ -304,6 +304,12 @@ func (s *Store) loadSettings() model.Settings {
 			def.Hotkeys.Aux1, def.Hotkeys.Aux2, def.Hotkeys.Aux3, def.Hotkeys.Aux4, def.Hotkeys.Aux5
 		f.AuxColors = def.AuxColors
 	}
+	// v4.4.0：语录键上线前的旧文件无 hotkeys.motto 键 → 补默认 alt+0；
+	// 键存在（含空串 = 用户禁用）→ 完全信任文件值。json.Unmarshal 无法区分
+	// 「缺键」与「显式空串」，须探测原始 JSON。一次性幂等。
+	if settingsMottoMissing(data) {
+		f.Hotkeys.Motto = def.Hotkeys.Motto
+	}
 	// v2 完全信任文件值：留空 = 禁用是合法状态，不再补默认
 	cats := f.TodoCategories
 	if len(cats) == 0 {
@@ -315,6 +321,26 @@ func (s *Store) loadSettings() model.Settings {
 		AuxColors:      f.AuxColors,
 		TodoCategories: cats,
 	}
+}
+
+// settingsMottoMissing 判断 settings.json 原文是否没有 hotkeys.motto 键
+//（v4.4.0 之前的文件）。任一层解析失败视为缺键（调用点上游已对整体损坏
+// 回退默认，此处结果无影响）。
+func settingsMottoMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	raw, ok := top["hotkeys"]
+	if !ok {
+		return true
+	}
+	var hk map[string]json.RawMessage
+	if json.Unmarshal(raw, &hk) != nil {
+		return true
+	}
+	_, ok = hk["motto"]
+	return !ok
 }
 
 // normalizeNote 兜底手工编辑/老版本文件里的零值字段。

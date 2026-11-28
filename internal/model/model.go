@@ -166,7 +166,7 @@ type NoteSettings struct {
 	BgAlpha  float64 `json:"bg_alpha"`
 }
 
-// HotkeySettings 八条全局快捷键的键位描述（"alt+n" 形式）。
+// HotkeySettings 九条全局快捷键的键位描述（"alt+n" 形式）。
 // Create 为 v1 遗留字段：settings.json v1→v2 升级时继承给 Main，此后不再读写。
 type HotkeySettings struct {
 	Toggle         string `json:"toggle"`          // 主便签切换（2.0.1 起只切主便签，原集合切换）
@@ -178,6 +178,7 @@ type HotkeySettings struct {
 	Aux3           string `json:"aux3"`
 	Aux4           string `json:"aux4"`
 	Aux5           string `json:"aux5"`
+	Motto          string `json:"motto"` // 语录面板（v4.4.0；旧文件缺键由 store 补默认）
 }
 
 // Settings settings.json 的内存形状。
@@ -200,6 +201,7 @@ func DefaultSettings() Settings {
 		Hotkeys: HotkeySettings{
 			Toggle: "alt+n", Main: "alt+c", DestroyCurrent: "alt+z",
 			Aux1: "alt+1", Aux2: "alt+2", Aux3: "alt+3", Aux4: "alt+4", Aux5: "alt+5",
+			Motto: "alt+0",
 		},
 		AuxColors:      DefaultAuxColors(),
 		TodoCategories: DefaultTodoCategories(),

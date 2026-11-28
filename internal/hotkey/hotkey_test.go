@@ -44,15 +44,15 @@ func TestFormatComboRoundTrip(t *testing.T) {
 	}
 }
 
-func TestParseAllEightKeys(t *testing.T) {
+func TestParseAllDefaultKeys(t *testing.T) {
 	binds, err := ParseAll(model.DefaultSettings().Hotkeys)
 	if err != nil {
-		t.Fatalf("默认八键应解析成功: %v", err)
+		t.Fatalf("默认九键应解析成功: %v", err)
 	}
-	if len(binds) != 8 {
-		t.Fatalf("应注册 8 键: %d", len(binds))
+	if len(binds) != 9 {
+		t.Fatalf("应注册 9 键: %d", len(binds))
 	}
-	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5} {
+	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto} {
 		if _, ok := binds[id]; !ok {
 			t.Fatalf("id %d 缺失", id)
 		}
@@ -69,7 +69,7 @@ func TestParseAllDetectsDuplicateAcrossAux(t *testing.T) {
 
 func TestParseAllEmptyMeansDisabled(t *testing.T) {
 	h := model.DefaultSettings().Hotkeys
-	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5 = "", "", "", "", "", ""
+	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto = "", "", "", "", "", "", ""
 	binds, err := ParseAll(h)
 	if err != nil || len(binds) != 2 {
 		t.Fatalf("留空应等于禁用（不注册）: %v %v", binds, err)
@@ -86,5 +86,51 @@ func TestLabelCoversEightKeys(t *testing.T) {
 		if got := Label(id); got != w {
 			t.Fatalf("Label(%d) = %q, want %q", id, got, w)
 		}
+	}
+}
+
+// 九号键：语录面板 alt+0 解析（v4.4.0）。
+func TestParseAllNineKeys(t *testing.T) {
+	hs := model.HotkeySettings{
+		Toggle: "alt+n", Main: "alt+c", DestroyCurrent: "alt+z",
+		Aux1: "alt+1", Aux2: "alt+2", Aux3: "alt+3", Aux4: "alt+4", Aux5: "alt+5",
+		Motto: "alt+0",
+	}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := binds[IDMotto]
+	if !ok {
+		t.Fatal("motto 键未解析")
+	}
+	if c.VK != 0x30 || c.Mod != modAlt {
+		t.Fatalf("alt+0 应为 MOD_ALT+VK_0, 实际 mod=%#x vk=%#x", c.Mod, c.VK)
+	}
+}
+
+// 九键跨键查重覆盖 motto。
+func TestParseAllMottoDuplicate(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n", Motto: "alt+n"}
+	if _, err := ParseAll(hs); err == nil {
+		t.Fatal("motto 与 toggle 键位重复应报错")
+	}
+}
+
+// motto 留空 = 禁用，不进 binds。
+func TestParseAllMottoEmptyDisabled(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n"}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := binds[IDMotto]; ok {
+		t.Fatal("motto 留空应禁用")
+	}
+}
+
+func TestLabelMotto(t *testing.T) {
+	if got := Label(IDMotto); got != "语录面板" {
+		t.Fatalf("Label(IDMotto) 应为 语录面板, 实际 %q", got)
 	}
 }
