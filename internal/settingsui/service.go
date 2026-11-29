@@ -18,7 +18,7 @@ import (
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v4.4.0"
+const Version = "v4.6.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -30,6 +30,7 @@ type Service struct {
 	open   func() // 打开更新日志窗口回调（main 注入，单例窗口）
 	picDir string // 粘贴图片目录（main 注入，v4.2.0）
 	mottoPath string // bugzi_workspace 格言库路径（main 注入，v4.4.0）
+	emitMottoStyle func(model.MottoStyle) // 语录样式广播回调（main 注入，v4.6.0）
 }
 
 // NewService 构建设置服务。picDir 为粘贴图片目录（v4.2.0）；mottoPath 为
@@ -165,6 +166,27 @@ func (s *Service) ApplyAuxColors(colors [5]model.NoteColor) error {
 	return nil
 }
 
+// ApplyMottoStyle 应用语录面板样式（设置窗口「语录面板样式」区块，v4.6.0）：
+// clamp 后立即落盘，并经注入回调向 motto 窗口推 motto:style（回调 nil 或
+// 窗口不存在时静默跳过）。仅落盘不广播，便签样式不受影响。
+func (s *Service) ApplyMottoStyle(style model.MottoStyle) error {
+	cur := s.st.Settings()
+	cur.MottoStyle = model.MottoStyle{
+		BgR:     int(model.ClampU8(style.BgR)),
+		BgG:     int(model.ClampU8(style.BgG)),
+		BgB:     int(model.ClampU8(style.BgB)),
+		BgAlpha: model.Clamp01(style.BgAlpha),
+	}
+	if err := s.st.SaveSettingsNow(cur); err != nil {
+		return err
+	}
+	log.Printf("[style] 语录面板样式已应用并落盘: alpha=%v", cur.MottoStyle.BgAlpha)
+	if s.emitMottoStyle != nil {
+		s.emitMottoStyle(cur.MottoStyle)
+	}
+	return nil
+}
+
 // GetAutoStart 读开机自启动状态（注册表 Run 键为事实来源）。
 // 读失败按未启用处理并记日志（开关仍可写，写入成功即恢复一致）。
 func (s *Service) GetAutoStart() bool {
@@ -194,6 +216,9 @@ func (s *Service) SetUpdateCheck(fn func(manual bool) map[string]any) { s.check 
 
 // SetOpenChangelog 注入更新日志窗口回调（main 在 app 构建后设置；nil 时静默返回）。
 func (s *Service) SetOpenChangelog(fn func()) { s.open = fn }
+
+// SetEmitMottoStyle 注入语录样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
+func (s *Service) SetEmitMottoStyle(fn func(model.MottoStyle)) { s.emitMottoStyle = fn }
 
 // OpenChangelog 打开更新日志弹窗（设置窗口按钮，前端经绑定调用；v2.2.1）。
 func (s *Service) OpenChangelog() {

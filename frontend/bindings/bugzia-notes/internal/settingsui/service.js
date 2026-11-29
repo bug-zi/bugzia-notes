@@ -39,6 +39,17 @@ export function ApplyHotkeys(hs) {
 }
 
 /**
+ * ApplyMottoStyle 应用语录面板样式（设置窗口「语录面板样式」区块，v4.6.0）：
+ * clamp 后立即落盘，并经注入回调向 motto 窗口推 motto:style（回调 nil 或
+ * 窗口不存在时静默跳过）。仅落盘不广播，便签样式不受影响。
+ * @param {model$0.MottoStyle} style
+ * @returns {$CancellablePromise<void>}
+ */
+export function ApplyMottoStyle(style) {
+    return $Call.ByID(3735350144, style);
+}
+
+/**
  * ApplyNoteStyle 应用样式默认：实时生效（全部便签重绘）并落盘。
  * @param {model$0.NoteSettings} note
  * @returns {$CancellablePromise<void>}
@@ -187,6 +198,15 @@ export function SavePicture(ext, b64) {
  */
 export function SetAutoStart(enable) {
     return $Call.ByID(2755448555, enable);
+}
+
+/**
+ * SetEmitMottoStyle 注入语录样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
+ * @param {any} fn
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetEmitMottoStyle(fn) {
+    return $Call.ByID(3814299615, fn);
 }
 
 /**

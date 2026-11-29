@@ -508,6 +508,11 @@ function bindSegTa(t) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       commitSegEdit();
+    } else if (e.key === "Tab" && !e.shiftKey && !e.isComposing) {
+      // Tab 默认行为 = 失焦提交，改为光标处输入四个空格
+      e.preventDefault();
+      insertTaText(t, "    ");
+      syncTaHeightKeepEnd(t);
     } else if (e.key === "Escape") {
       e.preventDefault();
       cancelSegEdit();
@@ -582,6 +587,15 @@ function insertTokenInTa(t, name) {
   const caret = (before + pre + token + "\n").length;
   t.setSelectionRange(caret, caret);
   syncTaHeight(t);
+}
+
+/* 光标处插文本（选中区间被替换），光标落在插入内容之后（Tab=四空格等） */
+function insertTaText(t, text) {
+  const pos = t.selectionStart ?? t.value.length;
+  const end = t.selectionEnd ?? pos;
+  t.value = t.value.slice(0, pos) + text + t.value.slice(end);
+  const caret = pos + text.length;
+  t.setSelectionRange(caret, caret);
 }
 
 function appendImageBlock(name) {

@@ -211,3 +211,15 @@ func TestInsertTodoCategories(t *testing.T) {
 		}
 	}
 }
+
+// v4.6.0：语录面板样式默认值（玫红 0.9，与 v4.4.0 面板硬编码一致，
+// 旧配置升级视觉零变化），DefaultSettings 须已填。
+func TestDefaultMottoStyle(t *testing.T) {
+	got := DefaultMottoStyle()
+	if got.BgR != 201 || got.BgG != 88 || got.BgB != 119 || got.BgAlpha != 0.9 {
+		t.Fatalf("默认语录样式应为 {201 88 119 0.9}, 实际 %+v", got)
+	}
+	if def := DefaultSettings(); def.MottoStyle != got {
+		t.Fatalf("DefaultSettings().MottoStyle 应为 DefaultMottoStyle, 实际 %+v", def.MottoStyle)
+	}
+}

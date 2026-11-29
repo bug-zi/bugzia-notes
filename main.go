@@ -90,6 +90,13 @@ func main() {
 	ops.app = app
 	svc.SetUpdateCheck(func(manual bool) map[string]any { return updateFlow(upd, app, manual) })
 	svc.SetOpenChangelog(func() { openChangelog(app) })
+	svc.SetEmitMottoStyle(func(ms model.MottoStyle) {
+		application.InvokeAsync(func() {
+			if w := lookupWindow(app, "motto"); w != nil {
+				w.EmitEvent("motto:style", ms)
+			}
+		})
+	})
 	toggleMottoFn = func() { toggleMotto(app, svc) }
 
 	// 首次运行（本应用尚无 settings.json）自动迁移 bugzia 配置

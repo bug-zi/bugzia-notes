@@ -148,6 +148,12 @@ export function mountTodoView({ bodyEl, id, onContent }) {
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
         taCommit();
+      } else if (e.key === "Tab" && !e.shiftKey && !e.isComposing) {
+        // Tab 默认行为 = 失焦提交，改为光标处输入四个空格（待办条目提交仍
+        // trim，行首空格不保留——待办行模型不支持缩进）
+        e.preventDefault();
+        insertTaText(ta, "    ");
+        syncTaHeight();
       } else if (e.key === "Escape") {
         e.preventDefault();
         cancelEdit();
@@ -157,6 +163,15 @@ export function mountTodoView({ bodyEl, id, onContent }) {
     ta.addEventListener("blur", () => {
       if (editing && editing.ta === ta) taCommit();
     });
+  }
+
+  /* 光标处插文本（选中区间被替换），光标落在插入内容之后（同 note.js） */
+  function insertTaText(ta, text) {
+    const pos = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? pos;
+    ta.value = ta.value.slice(0, pos) + text + ta.value.slice(end);
+    const caret = pos + text.length;
+    ta.setSelectionRange(caret, caret);
   }
 
   /* Enter 提交即结束（v4.0.1：不再自动连续录入）；粘贴多行按行拆为多条；

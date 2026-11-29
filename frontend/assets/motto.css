@@ -1,6 +1,13 @@
 /* 语录面板：便签风格移植（无边框透明玫红圆角白字，恒置顶悬浮）。
    整面可拖动（--wails-draggable: drag），句子区超高内部滚动。 */
 
+/* 面板样式（v4.6.0）：设置窗口可调，JS 经 style.setProperty 覆写；
+   此处为默认值（玫红 0.9，与 DefaultMottoStyle 一致） */
+:root {
+  --motto-rgb: 201, 88, 119;
+  --motto-alpha: 0.9;
+}
+
 html,
 body {
   margin: 0;
@@ -16,7 +23,7 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: rgba(201, 88, 119, 0.9);
+  background: rgba(var(--motto-rgb), var(--motto-alpha));
   color: #fff;
   border-radius: 10px;
   padding: 18px 20px 10px;

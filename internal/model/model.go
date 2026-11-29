@@ -187,6 +187,7 @@ type Settings struct {
 	Hotkeys        HotkeySettings `json:"hotkeys"`
 	AuxColors      [5]NoteColor   `json:"aux_colors"`      // 辅助便签 1~5 底色
 	TodoCategories []string       `json:"todo_categories"` // 主便签待办分类（v4.0.0）
+	MottoStyle     MottoStyle     `json:"motto_style"`     // 语录面板样式（v4.6.0）
 }
 
 // DefaultSettings 返回默认设置（= bugzia DEFAULT_NOTE + 槽位模型默认键位）。
@@ -205,6 +206,7 @@ func DefaultSettings() Settings {
 		},
 		AuxColors:      DefaultAuxColors(),
 		TodoCategories: DefaultTodoCategories(),
+		MottoStyle:     DefaultMottoStyle(),
 	}
 }
 
@@ -217,6 +219,19 @@ func DefaultAuxColors() [5]NoteColor {
 		{R: 160, G: 116, B: 58},  // #A0743A 琥珀
 		{R: 63, G: 134, B: 128},  // #3F8680 青灰
 	}
+}
+
+// MottoStyle 语录面板样式（v4.6.0）。文字固定白色，无文字色字段。
+type MottoStyle struct {
+	BgR     int     `json:"bg_r"`
+	BgG     int     `json:"bg_g"`
+	BgB     int     `json:"bg_b"`
+	BgAlpha float64 `json:"bg_alpha"`
+}
+
+// DefaultMottoStyle 默认语录面板样式（= v4.4.0 面板硬编码玫红 0.9）。
+func DefaultMottoStyle() MottoStyle {
+	return MottoStyle{BgR: 201, BgG: 88, BgB: 119, BgAlpha: 0.9}
 }
 
 // NewRecord 新建一张便签记录（x/y 哨兵 -1，走装箱定位）。

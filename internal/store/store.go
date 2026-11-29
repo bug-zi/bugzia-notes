@@ -38,6 +38,7 @@ type settingsFile struct {
 	Hotkeys        model.HotkeySettings `json:"hotkeys"`
 	AuxColors      [5]model.NoteColor   `json:"aux_colors"`
 	TodoCategories []string             `json:"todo_categories"`
+	MottoStyle     model.MottoStyle     `json:"motto_style"`
 }
 
 type recycleFile struct {
@@ -310,6 +311,12 @@ func (s *Store) loadSettings() model.Settings {
 	if settingsMottoMissing(data) {
 		f.Hotkeys.Motto = def.Hotkeys.Motto
 	}
+	// v4.6.0：语录面板样式上线前的旧文件无 motto_style 键 → 补默认
+	//（玫红 0.9，与面板硬编码一致，升级视觉零变化）；键存在 → 完全信任
+	// 文件值（显式黑底 + alpha 1 是合法状态）。同 hotkeys.motto 缺键探测先例。
+	if settingsMottoStyleMissing(data) {
+		f.MottoStyle = def.MottoStyle
+	}
 	// v2 完全信任文件值：留空 = 禁用是合法状态，不再补默认
 	cats := f.TodoCategories
 	if len(cats) == 0 {
@@ -320,6 +327,7 @@ func (s *Store) loadSettings() model.Settings {
 		Hotkeys:        f.Hotkeys,
 		AuxColors:      f.AuxColors,
 		TodoCategories: cats,
+		MottoStyle:     normalizeMottoStyle(f.MottoStyle, def.MottoStyle),
 	}
 }
 
@@ -341,6 +349,30 @@ func settingsMottoMissing(data []byte) bool {
 	}
 	_, ok = hk["motto"]
 	return !ok
+}
+
+// settingsMottoStyleMissing 判断 settings.json 原文是否没有 motto_style 键
+//（v4.6.0 之前的文件）。任一层解析失败视为缺键（调用点上游已对整体损坏
+// 回退默认，此处结果无影响）。模式同 settingsMottoMissing。
+func settingsMottoStyleMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	_, ok := top["motto_style"]
+	return !ok
+}
+
+// normalizeMottoStyle 兜底手工编辑的越界字段（颜色截 0~255，alpha 越界回默认；
+// 合法下限 0.05 由设置窗口 input min 保证，存储层与便签 Clamp01 语义一致）。
+func normalizeMottoStyle(n, def model.MottoStyle) model.MottoStyle {
+	n.BgR = int(model.ClampU8(n.BgR))
+	n.BgG = int(model.ClampU8(n.BgG))
+	n.BgB = int(model.ClampU8(n.BgB))
+	if n.BgAlpha <= 0 || n.BgAlpha > 1 {
+		n.BgAlpha = def.BgAlpha
+	}
+	return n
 }
 
 // normalizeNote 兜底手工编辑/老版本文件里的零值字段。
@@ -380,7 +412,7 @@ func (s *Store) SetSettings(v model.Settings) {
 // SaveSettingsNow 更新内存态并立即落盘。
 func (s *Store) SaveSettingsNow(v model.Settings) error {
 	s.SetSettings(v)
-	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories}
+	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

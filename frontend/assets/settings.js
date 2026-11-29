@@ -179,6 +179,49 @@ async function applyAuxColors() {
 }
 for (const el of auxInputs) el.addEventListener("input", applyAuxColors);
 
+/* ── 语录面板样式（背景色 + 不透明度，改动实时生效；v4.6.0）── */
+
+const mottoBgColor = $("motto-bg-color");
+const mottoBgA = $("motto-bg-a");
+const mottoMsg = $("motto-style-msg");
+
+async function applyMottoStyle() {
+  const rgb = hexToRgb(mottoBgColor.value);
+  const a = parseFloat(mottoBgA.value);
+  if (rgb === null || !Number.isFinite(a)) return; // 输入未完整：忽略本次
+  try {
+    await wails.Call.ByName(NS + "ApplyMottoStyle", {
+      bg_r: rgb.r, bg_g: rgb.g, bg_b: rgb.b, bg_alpha: a,
+    });
+    mottoMsg.textContent = "已应用";
+    setTimeout(() => { if (mottoMsg.textContent === "已应用") mottoMsg.textContent = ""; }, 3000);
+  } catch (err) {
+    mottoMsg.textContent = "应用失败：" + err;
+  }
+}
+
+for (const p of presets) {
+  const b = document.createElement("button");
+  b.className = "swatch";
+  b.title = p.name;
+  b.style.background = `rgb(${p.rgb.join(",")})`;
+  b.addEventListener("click", () => {
+    mottoBgColor.value = rgbToHex({ r: p.rgb[0], g: p.rgb[1], b: p.rgb[2] });
+    applyMottoStyle();
+  });
+  $("motto-swatches").appendChild(b);
+}
+
+mottoBgA.addEventListener("change", applyMottoStyle);
+/* 调色盘拖动取色实时生效；异步调用完成次序不保证，尾随 200ms 补应用保证
+   最终值落盘（同样式默认 bgColor 的 applyBgSoon 模式） */
+let mottoApplyTimer = null;
+mottoBgColor.addEventListener("input", () => {
+  applyMottoStyle();
+  clearTimeout(mottoApplyTimer);
+  mottoApplyTimer = setTimeout(applyMottoStyle, 200);
+});
+
 /* ── 开机自启动（注册表 Run 键为事实来源，后端 GetAutoStart/SetAutoStart）── */
 
 const autoSwitch = $("autostart-switch");
@@ -246,6 +289,9 @@ async function init() {
     auxInputs.forEach((el, i) => {
       el.value = ac[i] ? rgbToHex(ac[i]) : defaultAuxHex[i];
     });
+    const ms = s.motto_style ?? {};
+    mottoBgColor.value = rgbToHex({ r: ms.bg_r ?? 201, g: ms.bg_g ?? 88, b: ms.bg_b ?? 119 });
+    mottoBgA.value = ms.bg_alpha ?? 0.9;
     try {
       autoSwitch.checked = await wails.Call.ByName(NS + "GetAutoStart");
     } catch {

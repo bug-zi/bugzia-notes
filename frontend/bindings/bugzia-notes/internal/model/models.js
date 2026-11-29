@@ -164,6 +164,58 @@ export class HotkeySettings {
 }
 
 /**
+ * MottoStyle 语录面板样式（v4.6.0）。文字固定白色，无文字色字段。
+ */
+export class MottoStyle {
+    /**
+     * Creates a new MottoStyle instance.
+     * @param {Partial<MottoStyle>} [$$source = {}] - The source object to create the MottoStyle.
+     */
+    constructor($$source = {}) {
+        if (!("bg_r" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_r"] = 0;
+        }
+        if (!("bg_g" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_g"] = 0;
+        }
+        if (!("bg_b" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_b"] = 0;
+        }
+        if (!("bg_alpha" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_alpha"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MottoStyle instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {MottoStyle}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MottoStyle(/** @type {Partial<MottoStyle>} */($$parsedSource));
+    }
+}
+
+/**
  * NoteColor 槽位色（辅助便签底色，设置窗口可改）。
  */
 export class NoteColor {
@@ -455,6 +507,14 @@ export class Settings {
              */
             this["todo_categories"] = [];
         }
+        if (!("motto_style" in $$source)) {
+            /**
+             * 语录面板样式（v4.6.0）
+             * @member
+             * @type {MottoStyle}
+             */
+            this["motto_style"] = (new MottoStyle());
+        }
 
         Object.assign(this, $$source);
     }
@@ -469,6 +529,7 @@ export class Settings {
         const $$createField1_0 = $$createType1;
         const $$createField2_0 = $$createType3;
         const $$createField3_0 = $$createType4;
+        const $$createField4_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("note" in $$parsedSource) {
             $$parsedSource["note"] = $$createField0_0($$parsedSource["note"]);
@@ -482,6 +543,9 @@ export class Settings {
         if ("todo_categories" in $$parsedSource) {
             $$parsedSource["todo_categories"] = $$createField3_0($$parsedSource["todo_categories"]);
         }
+        if ("motto_style" in $$parsedSource) {
+            $$parsedSource["motto_style"] = $$createField4_0($$parsedSource["motto_style"]);
+        }
         return new Settings(/** @type {Partial<Settings>} */($$parsedSource));
     }
 }
@@ -492,3 +556,4 @@ const $$createType1 = HotkeySettings.createFrom;
 const $$createType2 = NoteColor.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = MottoStyle.createFrom;

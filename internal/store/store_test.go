@@ -638,3 +638,80 @@ func TestMigrateV4KeepsCustomTitle(t *testing.T) {
 		t.Fatalf("自定义标题不应被迁移改写: %+v", got)
 	}
 }
+
+// settings：旧 v2 文件无 motto_style 键（v4.6.0 上线前）→ 补默认玫红 0.9。
+func TestLoadSettingsMottoStyleDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ms := s.Settings().MottoStyle
+	if ms.BgR != 201 || ms.BgG != 88 || ms.BgB != 119 || ms.BgAlpha != 0.9 {
+		t.Fatalf("缺 motto_style 键应补默认玫红 0.9, 实际 %+v", ms)
+	}
+}
+
+// settings：motto_style round-trip；显式黑底 + alpha 1 是合法状态，
+// 不得被缺键探测或归一误判回默认。
+func TestSaveSettingsRoundTripMottoStyleExplicitBlack(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.MottoStyle = model.MottoStyle{BgR: 0, BgG: 0, BgB: 0, BgAlpha: 1}
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	ms := s2.Settings().MottoStyle
+	if ms.BgR != 0 || ms.BgG != 0 || ms.BgB != 0 || ms.BgAlpha != 1 {
+		t.Fatalf("显式黑底 alpha1 应原样保持, 实际 %+v", ms)
+	}
+}
+
+// settings：手工编辑越界字段归一（颜色截 0~255，alpha 越界回默认 0.9）。
+func TestLoadSettingsMottoStyleNormalizesHandEdit(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null],"motto_style":{"bg_r":300,"bg_g":-5,"bg_b":88,"bg_alpha":0}}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ms := s.Settings().MottoStyle
+	if ms.BgR != 255 || ms.BgG != 0 || ms.BgB != 88 || ms.BgAlpha != 0.9 {
+		t.Fatalf("越界字段应归一, 实际 %+v", ms)
+	}
+}
+
+// settings：损坏文件回退全默认（含语录样式默认）。
+func TestLoadSettingsCorruptFallsBackDefault(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte("{not-json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if ms := s.Settings().MottoStyle; ms != model.DefaultMottoStyle() {
+		t.Fatalf("损坏文件应回退默认, 实际 %+v", ms)
+	}
+}

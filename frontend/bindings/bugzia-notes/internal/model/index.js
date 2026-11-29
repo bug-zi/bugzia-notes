@@ -5,6 +5,7 @@
 export {
     DoneEntry,
     HotkeySettings,
+    MottoStyle,
     NoteColor,
     NoteSettings,
     NoteStyle,
