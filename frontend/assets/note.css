@@ -258,64 +258,6 @@ body {
   background: rgba(0, 0, 0, 0.42);
 }
 
-/* 样式面板浮层：复用销毁确认的覆盖层模式；面板内部滚动，不改窗口尺寸。
-   与销毁确认互斥由 note.js 保证（z-index 同层不叠加）。 */
-.note-stylepanel {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  align-items: stretch;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.28);
-}
-
-.note-stylepanel[hidden] {
-  display: none;
-}
-
-.note-stylepanel-card {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  border-radius: 8px;
-  background: rgba(30, 30, 36, 0.92);
-  overflow: hidden;
-}
-
-.note-stylepanel-head {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.note-stylepanel-form {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-}
-
-.note-btn.lock {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.note-btn.lock svg {
-  display: block;
-}
-
-.note-btn.lock.active {
-  background: rgba(255, 255, 255, 0.85);
-  color: #9e1b32;
-  border-color: rgba(255, 255, 255, 0.9);
-}
-
 /* ── MD 渲染（v4.1.0）：阅读态富文本，白色系半透明叠加（硬性规则 3）。
    .note-text 的 pre-wrap 会把标签间换行显示为空白，MD 模式改 normal；
    换行语义由渲染器 <br>/<pre> 显式表达，<pre> 自带 UA white-space:pre 不受影响。 */
@@ -465,65 +407,6 @@ body {
    高度失效——解除 flexing，让 syncTaHeight 的显式高度生效（v4.0.1） */
 .todo-section > .todo-edit {
   flex: none;
-}
-
-/* ── 分类管理（主便签设置面板，v4.0.0）：面板卡片内用中性灰叠加 ── */
-.note-catspanel {
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  margin-top: 8px;
-  padding-top: 6px;
-}
-.note-catspanel[hidden] {
-  display: none;
-}
-.note-cats-title {
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.note-cat-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0;
-}
-.note-cat-row:hover {
-  background: rgba(0, 0, 0, 0.05);
-  border-radius: 6px;
-}
-.note-cat-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.note-cat-rename {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: rgba(0, 0, 0, 0.06);
-  color: inherit;
-  font: inherit;
-  border-radius: 6px;
-  padding: 1px 4px;
-}
-.note-btn.mini {
-  padding: 1px 6px;
-  font-size: 12px;
-}
-.note-cat-fixed {
-  opacity: 0.65;
-  font-size: 12px;
-}
-.note-cat-add {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-}
-.note-cat-add input {
-  flex: 1;
-  min-width: 0;
 }
 
 /* v4.2.0 图片粘贴：正文内缩略图（两种状态恒显）+ 悬停删除 + 缺失占位 */

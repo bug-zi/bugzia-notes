@@ -108,6 +108,20 @@ export function GetSettings() {
 }
 
 /**
+ * GetStylePanel 便签设置面板首屏拉取（v4.7.0）：目标便签的锁定态、生效样式、
+ * 分类配置，载荷形状与 note:hydrate 同构（不含 content）。纯用既有导出 API
+ * 组装（AllRecords + EffectiveStyle）。便签不存在返回错误（面板行内提示，
+ * 主要覆盖销毁竞态）。
+ * @param {string} id
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function GetStylePanel(id) {
+    return $Call.ByID(3130765655, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * ListDone 留痕条目快照（新到旧），记事簿窗口经 Call.ByName 调用。
  * @returns {$CancellablePromise<model$0.DoneEntry[]>}
  */

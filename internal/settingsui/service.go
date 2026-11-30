@@ -18,7 +18,7 @@ import (
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v4.6.0"
+const Version = "v4.7.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -127,6 +127,28 @@ func (s *Service) SetNoteStyleLock(id string, locked bool) error {
 // SetMDRender 开关某张便签的 MD 渲染（薄封装转发控制器，v4.1.0）。
 func (s *Service) SetMDRender(id string, on bool) error {
 	return s.ctl.SetMDRender(id, on)
+}
+
+// GetStylePanel 便签设置面板首屏拉取（v4.7.0）：目标便签的锁定态、生效样式、
+// 分类配置，载荷形状与 note:hydrate 同构（不含 content）。纯用既有导出 API
+// 组装（AllRecords + EffectiveStyle）。便签不存在返回错误（面板行内提示，
+// 主要覆盖销毁竞态）。
+func (s *Service) GetStylePanel(id string) (map[string]any, error) {
+	for _, rec := range s.ctl.AllRecords() {
+		if rec.ID == id {
+			st := s.st.Settings()
+			return map[string]any{
+				"id":        rec.ID,
+				"title":     rec.Title,
+				"slot":      rec.Slot,
+				"locked":    rec.Style != nil,
+				"md_render": rec.MDRender,
+				"style":     wm.EffectiveStyle(rec, st),
+				"todoCats":  st.TodoCategories,
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("便签不存在: %s", id)
 }
 
 // SavePicture 保存粘贴的图片到 picture 目录（v4.2.0），返回生成的文件名

@@ -1,0 +1,173 @@
+/* 设置面板窗口（v4.7.0）：便签「设置」浮层独立窗口化。深色卡片、恒置顶、
+   头部拖拽（--wails-draggable: drag）。表单控件复用 styleform.css；
+   .note-btn/.note-cat-* 自 note.css 迁入（便签窗口不再有这些面板）。 */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sp-root {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  background: rgba(30, 30, 36, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+}
+
+/* 头部：拖拽把手 + 目标标题 + 锁定/关闭（按钮不参与拖动） */
+.sp-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  cursor: grab;
+  user-select: none;
+  --wails-draggable: drag;
+}
+.sp-head:active {
+  cursor: grabbing;
+}
+.sp-head .note-btn {
+  --wails-draggable: no-drag;
+}
+.sp-grip {
+  flex: none;
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.45);
+}
+.sp-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 表单区：装不下内部滚动（辅助/自由便签无分类块，表单占满） */
+.sp-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+.sp-form::-webkit-scrollbar {
+  width: 6px;
+}
+.sp-form::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+
+/* ── 以下自 note.css 迁入（v4.7.0 面板出窗）───────────────────────── */
+
+.note-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.note-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.note-btn.lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.note-btn.lock svg {
+  display: block;
+}
+
+.note-btn.lock.active {
+  background: rgba(255, 255, 255, 0.85);
+  color: #9e1b32;
+  border-color: rgba(255, 255, 255, 0.9);
+}
+
+.note-btn.mini {
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+/* 分类管理（主便签）：卡片内中性灰叠加 */
+.note-catspanel {
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+.note-catspanel[hidden] {
+  display: none;
+}
+.note-cats-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.note-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.note-cat-row:hover {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 6px;
+}
+.note-cat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-cat-rename {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: rgba(0, 0, 0, 0.06);
+  color: inherit;
+  font: inherit;
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+.note-cat-fixed {
+  opacity: 0.65;
+  font-size: 12px;
+}
+.note-cat-add {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.note-cat-add input {
+  flex: 1;
+  min-width: 0;
+}

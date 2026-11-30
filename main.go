@@ -373,6 +373,76 @@ func createMottoWindow(app *application.App) {
 	win.Focus()
 }
 
+// ── 便签设置面板（v4.7.0）────────────────────────────────────────
+
+// stylePanelPos 设置面板窗口进程内位置记忆：WindowDidMove 更新，关闭再开
+// 回同一位置；不跨重启持久化（同 mottoPos 模式）。
+var stylePanelPos struct {
+	x, y int
+	set  bool
+}
+
+// stylePanelTarget 面板当前目标便签 id（""=无）。toggle 判断与 wailsOps.Hydrate
+// 中继都依赖它；销毁路径显式清空。
+var stylePanelTarget string
+
+// toggleStylePanel 便签设置面板开关（便签「设置」按钮唯一入口，v4.7.0）：
+// 窗口可见且目标就是本便签 → Hide（toggle，同语录面板习惯）；否则打开/切目标。
+// 打开路径统一 stylePanelTarget = id + HydrateTo(id)——面板数据经 wailsOps.Hydrate
+// 的 stylepanel 中继到达（建窗首屏 webview 未就绪会丢，由前端 stylepanel:ready
+// 回推兜底）；切目标/召唤时窗口不挪位置。
+func toggleStylePanel(app *application.App, ctl *wm.Controller, id string) {
+	win := lookupWindow(app, "stylepanel")
+	if win != nil && win.IsVisible() && stylePanelTarget == id {
+		win.Hide()
+		return
+	}
+	stylePanelTarget = id
+	if win == nil {
+		createStylePanelWindow(app, id)
+		return
+	}
+	ctl.HydrateTo(id) // 隐藏=召唤 / 可见异目标=原地切目标，均先重推数据
+	if !win.IsVisible() {
+		win.Show()
+		win.Focus()
+	}
+}
+
+// createStylePanelWindow 建设置面板窗口（无边框透明深色卡片 320×420 恒置顶）。
+// 首屏数据：前端 load 经 GetStylePanel 拉取 + 发 stylepanel:ready 回推
+//（建窗后立即 EmitEvent 会在 webview 就绪前丢失，同语录面板教训）。
+// 首开位置 = 目标便签窗口实时位置右下偏移 (28,28)，不钳屏（同语录面板哲学）；
+// 有位置记忆则记忆优先（拖过就跟人走，不再跟便签）。
+func createStylePanelWindow(app *application.App, id string) {
+	opts := application.WebviewWindowOptions{
+		Name:            "stylepanel",
+		Title:           "bugzia-notes 便签设置",
+		URL:             "/stylepanel.html?id=" + id,
+		Width:           320,
+		Height:          420,
+		Frameless:       true,
+		BackgroundType:  application.BackgroundTypeTransparent,
+		DevToolsEnabled: true,
+	}
+	if stylePanelPos.set {
+		opts.X, opts.Y = stylePanelPos.x, stylePanelPos.y
+		opts.InitialPosition = application.WindowXY
+	} else if nw := lookupWindow(app, id); nw != nil {
+		x, y := nw.Position()
+		opts.X, opts.Y = x+28, y+28
+		opts.InitialPosition = application.WindowXY
+	}
+	win := app.Window.NewWithOptions(opts)
+	win.SetAlwaysOnTop(true)
+	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
+		mx, my := win.Position()
+		stylePanelPos.x, stylePanelPos.y, stylePanelPos.set = mx, my, true
+	})
+	win.Show()
+	win.Focus()
+}
+
 func lookupWindow(app *application.App, name string) *application.WebviewWindow {
 	w, ok := app.Window.GetByName(name)
 	if !ok {
@@ -463,6 +533,12 @@ func wireNoteEvents(app *application.App, ctl *wm.Controller, picDir string) {
 	on("note:destroyed", func(m map[string]any) {
 		if id := evStr(m, "id"); id != "" {
 			ctl.ConfirmDestroy(id)
+			if stylePanelTarget == id { // 目标被销毁：面板自动关闭（v4.7.0）
+				stylePanelTarget = ""
+				if win := lookupWindow(app, "stylepanel"); win != nil {
+					win.Hide()
+				}
+			}
 		}
 	})
 	on("note:confirm-closed", func(m map[string]any) {
@@ -501,6 +577,27 @@ func wireNoteEvents(app *application.App, ctl *wm.Controller, picDir string) {
 		}
 		if err := app.Browser.OpenFile(p); err != nil {
 			log.Printf("[openimage] 打开失败: %v", err)
+		}
+	})
+	on("note:stylepanel", func(m map[string]any) {
+		if id := evStr(m, "id"); id != "" {
+			toggleStylePanel(app, ctl, id)
+		}
+	})
+	on("stylepanel:ready", func(m map[string]any) {
+		if id := evStr(m, "id"); id != "" {
+			// 就绪回推（幂等）：建窗时序双保险。就绪前目标已被切换时以
+			// main 侧 stylePanelTarget 为准纠偏（面板收 hydrate 整体采纳）
+			if target := stylePanelTarget; target != "" && target != id {
+				ctl.HydrateTo(target)
+			} else {
+				ctl.HydrateTo(id)
+			}
+		}
+	})
+	on("stylepanel:close", func(m map[string]any) {
+		if win := lookupWindow(app, "stylepanel"); win != nil {
+			win.Hide()
 		}
 	})
 }
@@ -733,7 +830,7 @@ func (o *wailsOps) Hydrate(id string, rec model.NoteRecord, style model.NoteStyl
 		log.Printf("[hydrate] 窗口不存在: %s", id)
 		return
 	}
-	win.EmitEvent("note:hydrate", map[string]any{
+	payload := map[string]any{
 		"id":        id,
 		"content":   rec.Content,
 		"pinned":    rec.Pinned,
@@ -744,7 +841,16 @@ func (o *wailsOps) Hydrate(id string, rec model.NoteRecord, style model.NoteStyl
 		"style":     style,
 		"locked":    rec.Style != nil,
 		"todoCats":  o.ctl.TodoCats(),
-	})
+	}
+	win.EmitEvent("note:hydrate", payload)
+	// 设置面板中继（v4.7.0）：目标便签的每次重推同步给面板窗（载荷同形）。
+	// 六推送点（锁/样式/MD/分类/标题/全局设置）全部经此天然覆盖；面板窗口
+	// 不存在静默跳过；隐藏窗口收事件由语录面板流程实证，不做可见性过滤。
+	if stylePanelTarget == id {
+		if pw := lookupWindow(o.app, "stylepanel"); pw != nil {
+			pw.EmitEvent("stylepanel:hydrate", payload)
+		}
+	}
 	log.Printf("[hydrate] 已向 %s 推送生效样式 alpha=%v locked=%v", id, style.BgAlpha, rec.Style != nil)
 }
 
