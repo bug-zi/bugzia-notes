@@ -3,7 +3,7 @@
 
 export const CHANGELOG = [
   {
-    version: "v4.8.0", date: "2026-12-03",
+    version: "v5.0.0", date: "2026-12-03",
     items: [
       "alt+1 召唤/隐藏 cmd 窗口（Windows Terminal）：一键弹出命令行窗口跑 pi，再按一次最小化，会话在隐藏期间原样保留；托盘新增「cmd 窗口」同入口；设置窗口可改键位与起始目录",
       "辅助便签键位后移：alt+1~alt+5 改为 alt+2~alt+6（alt+1 让位 cmd 窗口），旧配置自动迁移，自定义过的键位不动",

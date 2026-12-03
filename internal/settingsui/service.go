@@ -19,7 +19,7 @@ import (
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v4.8.0"
+const Version = "v5.0.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
