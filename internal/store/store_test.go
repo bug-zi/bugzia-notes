@@ -585,6 +585,114 @@ func TestSaveSettingsRoundTripMotto(t *testing.T) {
 	}
 }
 
+// settings：旧 v2 文件无 cmd 键（v4.8.0 前）→ 补默认 alt+1。
+func TestLoadSettingsCmdDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Cmd; got != "alt+1" {
+		t.Fatalf("旧文件缺 cmd 键应补默认 alt+1, 实际 %q", got)
+	}
+}
+
+// settings：cmd 键存在但空串 = 用户主动禁用，不补默认。
+func TestLoadSettingsCmdExplicitEmptyDisabled(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n","cmd":""},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Cmd; got != "" {
+		t.Fatalf("显式空串 = 禁用应保持空, 实际 %q", got)
+	}
+}
+
+// v4.8.0 aux 后移迁移：旧默认整组 → 后移；任一自定义 → 整组不动；
+// 已后移文件幂等；空串(禁用)不动。
+func TestShiftAuxHotkeys(t *testing.T) {
+	shift := func(a1, a2, a3, a4, a5 string) (string, string, string, string, string) {
+		h := model.HotkeySettings{Aux1: a1, Aux2: a2, Aux3: a3, Aux4: a4, Aux5: a5}
+		shiftAuxHotkeys(&h)
+		return h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5
+	}
+	if a1, a2, a3, a4, a5 := shift("alt+1", "alt+2", "alt+3", "alt+4", "alt+5"); a1 != "alt+2" || a2 != "alt+3" || a3 != "alt+4" || a4 != "alt+5" || a5 != "alt+6" {
+		t.Fatalf("旧默认整组应后移为 alt+2~alt+6: %s %s %s %s %s", a1, a2, a3, a4, a5)
+	}
+	if a1, _, _, _, _ := shift("alt+1", "alt+2", "alt+3", "alt+4", "ctrl+5"); a1 != "alt+1" {
+		t.Fatalf("任一自定义应整组不动: %s", a1)
+	}
+	if a1, _, _, _, _ := shift("alt+2", "alt+3", "alt+4", "alt+5", "alt+6"); a1 != "alt+2" {
+		t.Fatalf("已后移文件应幂等不动: %s", a1)
+	}
+	if a1, _, _, _, _ := shift("", "alt+2", "alt+3", "alt+4", "alt+5"); a1 != "" {
+		t.Fatalf("空串(禁用)应保持不动: %s", a1)
+	}
+}
+
+// v4.8.0 组合迁移：旧默认文件 → cmd 补默认 + aux 后移，重读幂等。
+func TestLoadSettingsMigrateCmdAndAuxCombined(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n","main":"alt+c","destroy_current":"alt+z","aux1":"alt+1","aux2":"alt+2","aux3":"alt+3","aux4":"alt+4","aux5":"alt+5","motto":"alt+0"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Settings().Hotkeys
+	if h.Cmd != "alt+1" || h.Aux1 != "alt+2" || h.Aux5 != "alt+6" {
+		s.Close()
+		t.Fatalf("组合迁移不对: %+v", h)
+	}
+	s.Close()
+	// 重读幂等：内存迁移结果不含旧默认整组
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	h2 := s2.Settings().Hotkeys
+	if h2.Cmd != "alt+1" || h2.Aux1 != "alt+2" || h2.Aux5 != "alt+6" {
+		t.Fatalf("重读应幂等: %+v", h2)
+	}
+}
+
+// settings：cmd_workdir round-trip。
+func TestSaveSettingsRoundTripCmdWorkDir(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.CmdWorkDir = `D:\Code`
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if got := s2.Settings().CmdWorkDir; got != `D:\Code` {
+		t.Fatalf("cmd_workdir round-trip 应保持, 实际 %q", got)
+	}
+}
+
 // v4 迁移：主便签默认标题「便签n」→「待办事项」，content 中未配置的
 // 「【名】」标题行自动补进 todo_categories（未分类之前）；幂等。
 func TestMigrateV4MainTitleAndHeaders(t *testing.T) {

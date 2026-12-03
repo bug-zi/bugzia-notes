@@ -215,6 +215,16 @@ export function SetAutoStart(enable) {
 }
 
 /**
+ * SetCmdWorkDir 设置 cmd 窗口起始目录（v4.8.0）。空串 = 回退 exe 同目录
+ * （main 侧 cmdWorkDir 解析）。保存后下次拉起生效，已开着的窗口不动。
+ * @param {string} dir
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetCmdWorkDir(dir) {
+    return $Call.ByID(4279387882, dir);
+}
+
+/**
  * SetEmitMottoStyle 注入语录样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
  * @param {any} fn
  * @returns {$CancellablePromise<void>}

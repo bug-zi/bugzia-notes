@@ -47,12 +47,12 @@ func TestFormatComboRoundTrip(t *testing.T) {
 func TestParseAllDefaultKeys(t *testing.T) {
 	binds, err := ParseAll(model.DefaultSettings().Hotkeys)
 	if err != nil {
-		t.Fatalf("默认九键应解析成功: %v", err)
+		t.Fatalf("默认十键应解析成功: %v", err)
 	}
-	if len(binds) != 9 {
-		t.Fatalf("应注册 9 键: %d", len(binds))
+	if len(binds) != 10 {
+		t.Fatalf("应注册 10 键: %d", len(binds))
 	}
-	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto} {
+	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto, IDCmd} {
 		if _, ok := binds[id]; !ok {
 			t.Fatalf("id %d 缺失", id)
 		}
@@ -69,7 +69,7 @@ func TestParseAllDetectsDuplicateAcrossAux(t *testing.T) {
 
 func TestParseAllEmptyMeansDisabled(t *testing.T) {
 	h := model.DefaultSettings().Hotkeys
-	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto = "", "", "", "", "", "", ""
+	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto, h.Cmd = "", "", "", "", "", "", "", ""
 	binds, err := ParseAll(h)
 	if err != nil || len(binds) != 2 {
 		t.Fatalf("留空应等于禁用（不注册）: %v %v", binds, err)
@@ -132,5 +132,39 @@ func TestParseAllMottoEmptyDisabled(t *testing.T) {
 func TestLabelMotto(t *testing.T) {
 	if got := Label(IDMotto); got != "语录面板" {
 		t.Fatalf("Label(IDMotto) 应为 语录面板, 实际 %q", got)
+	}
+}
+
+// 十号键：cmd 窗口（v4.8.0）——解析进绑定表、留空禁用、跨键查重、Label。
+func TestParseAllCmdKey(t *testing.T) {
+	hs := model.DefaultSettings().Hotkeys // cmd=alt+1、aux1=alt+2，无冲突
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatalf("默认十键应解析通过: %v", err)
+	}
+	c, ok := binds[IDCmd]
+	if !ok {
+		t.Fatal("默认 cmd 键应在绑定表")
+	}
+	if c.VK != 0x31 || c.Mod != modAlt {
+		t.Fatalf("alt+1 应为 MOD_ALT+VK_1, 实际 mod=%#x vk=%#x", c.Mod, c.VK)
+	}
+
+	hs.Cmd = ""
+	binds, err = ParseAll(hs)
+	if err != nil {
+		t.Fatalf("cmd 留空=禁用应通过: %v", err)
+	}
+	if _, ok := binds[IDCmd]; ok {
+		t.Fatal("cmd 留空不应出现在绑定表")
+	}
+
+	hs.Cmd = "alt+3" // 与 aux2=alt+3 冲突
+	if _, err := ParseAll(hs); err == nil {
+		t.Fatal("cmd 与 aux2 键位重复应报错")
+	}
+
+	if got := Label(IDCmd); got != "cmd 窗口" {
+		t.Fatalf("Label(IDCmd) 应为 cmd 窗口, 实际 %q", got)
 	}
 }

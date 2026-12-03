@@ -179,6 +179,7 @@ type HotkeySettings struct {
 	Aux4           string `json:"aux4"`
 	Aux5           string `json:"aux5"`
 	Motto          string `json:"motto"` // 语录面板（v4.4.0；旧文件缺键由 store 补默认）
+	Cmd            string `json:"cmd"`   // cmd 窗口（v4.8.0；旧文件缺键由 store 补默认）
 }
 
 // Settings settings.json 的内存形状。
@@ -188,6 +189,7 @@ type Settings struct {
 	AuxColors      [5]NoteColor   `json:"aux_colors"`      // 辅助便签 1~5 底色
 	TodoCategories []string       `json:"todo_categories"` // 主便签待办分类（v4.0.0）
 	MottoStyle     MottoStyle     `json:"motto_style"`     // 语录面板样式（v4.6.0）
+	CmdWorkDir     string         `json:"cmd_workdir"`     // cmd 窗口起始目录（v4.8.0，空=exe 同目录）
 }
 
 // DefaultSettings 返回默认设置（= bugzia DEFAULT_NOTE + 槽位模型默认键位）。
@@ -201,8 +203,8 @@ func DefaultSettings() Settings {
 		},
 		Hotkeys: HotkeySettings{
 			Toggle: "alt+n", Main: "alt+c", DestroyCurrent: "alt+z",
-			Aux1: "alt+1", Aux2: "alt+2", Aux3: "alt+3", Aux4: "alt+4", Aux5: "alt+5",
-			Motto: "alt+0",
+			Aux1: "alt+2", Aux2: "alt+3", Aux3: "alt+4", Aux4: "alt+5", Aux5: "alt+6",
+			Motto: "alt+0", Cmd: "alt+1",
 		},
 		AuxColors:      DefaultAuxColors(),
 		TodoCategories: DefaultTodoCategories(),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"bugzia-notes/internal/autostart"
 	"bugzia-notes/internal/hotkey"
@@ -18,7 +19,7 @@ import (
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v4.7.0"
+const Version = "v4.8.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -117,6 +118,18 @@ func (s *Service) ApplyHotkeys(hs model.HotkeySettings) map[string]any {
 		return map[string]any{"error": err.Error()}
 	}
 	return map[string]any{"conflicts": conflicts}
+}
+
+// SetCmdWorkDir 设置 cmd 窗口起始目录（v4.8.0）。空串 = 回退 exe 同目录
+//（main 侧 cmdWorkDir 解析）。保存后下次拉起生效，已开着的窗口不动。
+func (s *Service) SetCmdWorkDir(dir string) error {
+	cur := s.st.Settings()
+	cur.CmdWorkDir = strings.TrimSpace(dir)
+	if err := s.st.SaveSettingsNow(cur); err != nil {
+		return err
+	}
+	log.Printf("[cmdwin] 起始目录已保存: %q", cur.CmdWorkDir)
+	return nil
 }
 
 // SetNoteStyleLock 锁定/解锁某张便签的独立样式（薄封装转发控制器）。

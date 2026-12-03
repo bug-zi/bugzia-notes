@@ -39,6 +39,7 @@ type settingsFile struct {
 	AuxColors      [5]model.NoteColor   `json:"aux_colors"`
 	TodoCategories []string             `json:"todo_categories"`
 	MottoStyle     model.MottoStyle     `json:"motto_style"`
+	CmdWorkDir     string               `json:"cmd_workdir"`
 }
 
 type recycleFile struct {
@@ -317,6 +318,15 @@ func (s *Store) loadSettings() model.Settings {
 	if settingsMottoStyleMissing(data) {
 		f.MottoStyle = def.MottoStyle
 	}
+	// v4.8.0：cmd 窗口上线前的旧文件无 hotkeys.cmd 键 → 补默认 alt+1；
+	// 键存在（含空串 = 用户禁用）→ 完全信任文件值。同 hotkeys.motto 缺键探测先例。
+	if settingsCmdMissing(data) {
+		f.Hotkeys.Cmd = def.Hotkeys.Cmd
+	}
+	// v4.8.0：辅助键位后移——旧默认整组 alt+1~alt+5 → alt+2~alt+6（alt+1 让位
+	// cmd 键）；任一自定义则整组不动。幂等：后移结果不含旧默认，不会二次迁移。
+	// 内存值迁移，随下次设置落盘自然持久化。
+	shiftAuxHotkeys(&f.Hotkeys)
 	// v2 完全信任文件值：留空 = 禁用是合法状态，不再补默认
 	cats := f.TodoCategories
 	if len(cats) == 0 {
@@ -328,6 +338,7 @@ func (s *Store) loadSettings() model.Settings {
 		AuxColors:      f.AuxColors,
 		TodoCategories: cats,
 		MottoStyle:     normalizeMottoStyle(f.MottoStyle, def.MottoStyle),
+		CmdWorkDir:     f.CmdWorkDir,
 	}
 }
 
@@ -361,6 +372,40 @@ func settingsMottoStyleMissing(data []byte) bool {
 	}
 	_, ok := top["motto_style"]
 	return !ok
+}
+
+// settingsCmdMissing 判断 settings.json 原文是否没有 hotkeys.cmd 键
+//（v4.8.0 之前的文件）。任一层解析失败视为缺键（调用点上游已对整体损坏
+// 回退默认，此处结果无影响）。模式同 settingsMottoMissing。
+func settingsCmdMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	raw, ok := top["hotkeys"]
+	if !ok {
+		return true
+	}
+	var hk map[string]json.RawMessage
+	if json.Unmarshal(raw, &hk) != nil {
+		return true
+	}
+	_, ok = hk["cmd"]
+	return !ok
+}
+
+// shiftAuxHotkeys v4.8.0 辅助键位后移：旧默认整组 alt+1~alt+5 → alt+2~alt+6
+//（alt+1 让位 cmd 窗口键）。任一键自定义则整组不动；后移结果不含旧默认，
+// 幂等。缺键文件该键为零值空串 ≠ alt+1，同样不动（空串=禁用语义保留）。
+func shiftAuxHotkeys(h *model.HotkeySettings) {
+	old := []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5"}
+	cur := []string{h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5}
+	for i := range old {
+		if cur[i] != old[i] {
+			return
+		}
+	}
+	h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5 = "alt+2", "alt+3", "alt+4", "alt+5", "alt+6"
 }
 
 // normalizeMottoStyle 兜底手工编辑的越界字段（颜色截 0~255，alpha 越界回默认；
@@ -412,7 +457,7 @@ func (s *Store) SetSettings(v model.Settings) {
 // SaveSettingsNow 更新内存态并立即落盘。
 func (s *Store) SaveSettingsNow(v model.Settings) error {
 	s.SetSettings(v)
-	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle}
+	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle, CmdWorkDir: v.CmdWorkDir}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

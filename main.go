@@ -22,6 +22,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"bugzia-notes/internal/autostart"
+	"bugzia-notes/internal/cmdwin"
 	"bugzia-notes/internal/hotkey"
 	"bugzia-notes/internal/instance"
 	"bugzia-notes/internal/model"
@@ -57,8 +58,11 @@ func main() {
 	// toggleMottoFn 语录面板入口闭包（v4.4.0）：声明在前、app/svc 就绪后赋值；
 	// 闭包捕获变量本身，热键注册（rebindHotkeys）时必已就绪
 	var toggleMottoFn func()
+	// toggleCmdFn cmd 窗口入口闭包（v4.8.0）：Toggle 内部含最长 4s 拉起轮询，
+	// 必须 goroutine 化，不能阻塞 wails 主线程（InvokeAsync 回调栈）。
+	toggleCmdFn := func() { go cmdwin.Toggle(dir, cmdWorkDir(st)) }
 	hotkeyFire := func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn) })
 	}
 
 	// 更新器：GitHub Releases 检查 + 自更新
@@ -110,7 +114,7 @@ func main() {
 		}
 	}
 
-	initTray(app, svc)
+	initTray(app, svc, toggleCmdFn)
 	wireNoteEvents(app, ctl, picDir)
 
 	// 自启动条目自愈：exe 被挪动后把 Run 值整串重写为当前路径
@@ -120,7 +124,7 @@ func main() {
 	}
 
 	// 全局快捷键（默认键位沿用 bugzia；设置窗口可改）
-	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl, toggleMottoFn)
+	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl, toggleMottoFn, toggleCmdFn)
 
 	// 恢复便签。必须放后台 goroutine：同步调用会让 HWNDByTitleWait
 	// 阻塞 main goroutine，而窗口要等下面的 app.Run() 启动主循环才真正
@@ -179,7 +183,7 @@ func gcPictures(dir string, st *store.Store) {
 	}
 }
 
-func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn func()) {
+func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn, toggleCmdFn func()) {
 	switch id {
 	case hotkey.IDToggle:
 		ctl.ToggleMainSet() // v2.2.0：集合切换（主便签 + 自由便签），辅助键不受影响
@@ -201,17 +205,21 @@ func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn func()) {
 		if toggleMottoFn != nil { // 装配早期理论上不会触发，守卫兜底
 			toggleMottoFn() // v4.4.0：语录面板召唤/收起
 		}
+	case hotkey.IDCmd:
+		if toggleCmdFn != nil { // 装配早期理论上不会触发，守卫兜底
+			toggleCmdFn() // v4.8.0：cmd 窗口召唤/隐藏
+		}
 	}
 }
 
-func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller, toggleMottoFn func()) {
+func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller, toggleMottoFn, toggleCmdFn func()) {
 	binds, err := hotkey.ParseAll(hs)
 	if err != nil {
 		log.Printf("默认快捷键解析失败（忽略）: %v", err)
 		return
 	}
 	for id, rerr := range mgr.Apply(binds, func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn) })
 	}) {
 		// 键位被占用（例如 bugzia 桌面助手在运行）时降级：其余键照常生效
 		log.Printf("[hotkey] %s 注册失败（可能被 bugzia 或其他程序占用）: %v",
@@ -219,7 +227,7 @@ func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Control
 	}
 }
 
-func initTray(app *application.App, svc *settingsui.Service) {
+func initTray(app *application.App, svc *settingsui.Service, toggleCmdFn func()) {
 	tray := app.SystemTray.New()
 	menu := application.NewMenu()
 	mk := func(label string, fn func()) *application.MenuItem {
@@ -232,6 +240,7 @@ func initTray(app *application.App, svc *settingsui.Service) {
 	_ = mk("回收站", func() { openTrash(app) })
 	_ = mk("记事簿", func() { openLogbook(app) })
 	_ = mk("语录", func() { toggleMotto(app, svc) })
+	_ = mk("cmd 窗口", func() { toggleCmdFn() }) // v4.8.0：与 alt+1 同一入口
 	_ = mk("设置", func() { openSettings(app) })
 	menu.AddSeparator()
 	quitBtn := menu.Add("退出")
@@ -1064,6 +1073,20 @@ func userConfigDirSafe() string {
 }
 
 func pictureDir() string { return appRelDir("picture") }
+
+// cmdWorkDir cmd 窗口起始目录解析（v4.8.0）：设置值优先，空/不存在回退
+// exe 同目录（go run 时为构建临时目录，同 picDir 先例）；解析失败可能为空，
+// cmdwin 侧空串走系统默认目录。
+func cmdWorkDir(st *store.Store) string {
+	wd := st.Settings().CmdWorkDir
+	if wd == "" {
+		wd = updater.ExeDir()
+	}
+	if fi, err := os.Stat(wd); err != nil || !fi.IsDir() {
+		wd = updater.ExeDir()
+	}
+	return wd
+}
 
 // underGoBuildTmp 判断目录是否位于系统临时目录下的 go-build* 内
 // （go 工具链 go run / go test 的临时构建产物所在）。

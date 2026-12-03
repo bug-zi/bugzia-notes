@@ -148,6 +148,14 @@ export class HotkeySettings {
              */
             this["motto"] = "";
         }
+        if (!("cmd" in $$source)) {
+            /**
+             * cmd 窗口（v4.8.0；旧文件缺键由 store 补默认）
+             * @member
+             * @type {string}
+             */
+            this["cmd"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -514,6 +522,14 @@ export class Settings {
              * @type {MottoStyle}
              */
             this["motto_style"] = (new MottoStyle());
+        }
+        if (!("cmd_workdir" in $$source)) {
+            /**
+             * cmd 窗口起始目录（v4.8.0，空=exe 同目录）
+             * @member
+             * @type {string}
+             */
+            this["cmd_workdir"] = "";
         }
 
         Object.assign(this, $$source);

@@ -15,6 +15,7 @@ const hk = {
   toggle: $("hk-toggle"), main: $("hk-main"), destroy: $("hk-destroy"),
   aux1: $("hk-aux1"), aux2: $("hk-aux2"), aux3: $("hk-aux3"),
   aux4: $("hk-aux4"), aux5: $("hk-aux5"), motto: $("hk-motto"),
+  cmd: $("hk-cmd"),
 };
 let applying = false;
 
@@ -133,6 +134,7 @@ $("apply-hotkeys").addEventListener("click", async () => {
       aux3: hk.aux3.value.trim(), aux4: hk.aux4.value.trim(),
       aux5: hk.aux5.value.trim(),
       motto: hk.motto.value.trim(),
+      cmd: hk.cmd.value.trim(),
     });
     if (r.error) {
       msg.textContent = r.error;
@@ -148,6 +150,18 @@ $("apply-hotkeys").addEventListener("click", async () => {
 });
 
 for (const el of Object.values(hk)) setupHotkeyCapture(el);
+
+/* cmd 起始目录：blur/Enter 保存（change 事件），v4.8.0 */
+$("cmd-workdir").addEventListener("change", async () => {
+  const msg = $("cmd-dir-msg");
+  try {
+    await wails.Call.ByName(NS + "SetCmdWorkDir", $("cmd-workdir").value.trim());
+    msg.textContent = "已保存，下次拉起生效";
+  } catch (err) {
+    msg.textContent = String(err);
+  }
+  setTimeout(() => { msg.textContent = ""; }, 4000);
+});
 
 /* ── 辅助便签颜色（input[type=color] 十六进制 ↔ RGB，改动实时生效）── */
 
@@ -279,12 +293,14 @@ async function init() {
     hk.toggle.value = s.hotkeys?.toggle ?? "alt+n";
     hk.main.value = s.hotkeys?.main ?? "alt+c";
     hk.destroy.value = s.hotkeys?.destroy_current ?? "alt+z";
-    hk.aux1.value = s.hotkeys?.aux1 ?? "alt+1";
-    hk.aux2.value = s.hotkeys?.aux2 ?? "alt+2";
-    hk.aux3.value = s.hotkeys?.aux3 ?? "alt+3";
-    hk.aux4.value = s.hotkeys?.aux4 ?? "alt+4";
-    hk.aux5.value = s.hotkeys?.aux5 ?? "alt+5";
+    hk.aux1.value = s.hotkeys?.aux1 ?? "alt+2";
+    hk.aux2.value = s.hotkeys?.aux2 ?? "alt+3";
+    hk.aux3.value = s.hotkeys?.aux3 ?? "alt+4";
+    hk.aux4.value = s.hotkeys?.aux4 ?? "alt+5";
+    hk.aux5.value = s.hotkeys?.aux5 ?? "alt+6";
     hk.motto.value = s.hotkeys?.motto ?? "alt+0";
+    hk.cmd.value = s.hotkeys?.cmd ?? "alt+1";
+    $("cmd-workdir").value = s.cmd_workdir ?? "";
     const ac = s.aux_colors ?? [];
     auxInputs.forEach((el, i) => {
       el.value = ac[i] ? rgbToHex(ac[i]) : defaultAuxHex[i];

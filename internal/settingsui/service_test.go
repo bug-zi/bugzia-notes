@@ -44,6 +44,28 @@ func TestApplyMottoStyleNilCallbackNoPanic(t *testing.T) {
 	}
 }
 
+// SetCmdWorkDir：保存 + TrimSpace + GetSettings 回读（v4.8.0）。
+func TestSetCmdWorkDir(t *testing.T) {
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", "")
+	if err := s.SetCmdWorkDir("  D:\\x  "); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.GetSettings().CmdWorkDir; got != `D:\x` {
+		t.Fatalf("应 TrimSpace 保存, 实际 %q", got)
+	}
+	if err := s.SetCmdWorkDir(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.GetSettings().CmdWorkDir; got != "" {
+		t.Fatalf("空串应保持空, 实际 %q", got)
+	}
+}
+
 // noopOps WindowOps 空实现（GetStylePanel 只走 AllRecords，不触碰窗口系统）。
 type noopOps struct{}
 

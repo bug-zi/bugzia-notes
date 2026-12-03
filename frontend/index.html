@@ -41,6 +41,9 @@
     <label>语录面板 <input id="hk-motto" placeholder="alt+0"></label>
   </div>
   <div class="row">
+    <label>cmd 窗口 <input id="hk-cmd" placeholder="alt+1"></label>
+  </div>
+  <div class="row">
     <button id="apply-hotkeys">应用快捷键</button>
     <span id="hk-msg" class="msg"></span>
   </div>
@@ -53,8 +56,17 @@
     辅助便签 1~5：固定五槽位逐个召唤，未锁定时底色为槽位色，锁定后独立。
     语录面板：召唤/收起语录小面板，句子取自 bugzi_workspace 格言库沉淀区，
     面板内 a/d 或左右方向键切换、拖动挪位。
+    cmd 窗口：召唤/隐藏一个 Windows Terminal 命令行窗口，再按一次最小化，
+    命令行会话在隐藏期间原样保留。
     销毁当前：销毁最近新建或编辑的那张，带确认。
   </p>
+
+  <h2>cmd 窗口起始目录</h2>
+  <div class="row">
+    <label>目录 <input id="cmd-workdir" placeholder="默认 exe 同目录"></label>
+    <span id="cmd-dir-msg" class="msg"></span>
+  </div>
+  <p class="hint">留空 = exe 同目录；改动保存后下次拉起生效，目录不存在时自动回退 exe 同目录。</p>
 
   <h2>辅助便签颜色（改动实时生效）</h2>
   <div class="row">

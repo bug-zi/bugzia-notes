@@ -23,16 +23,19 @@ func TestDefaultSettingsMatchesBugzia(t *testing.T) {
 	}
 }
 
-func TestDefaultSettingsEightKeys(t *testing.T) {
+func TestDefaultSettingsTenKeys(t *testing.T) {
 	h := DefaultSettings().Hotkeys
 	if h.Toggle != "alt+n" || h.Main != "alt+c" || h.DestroyCurrent != "alt+z" {
 		t.Fatalf("三主键默认不对: %+v", h)
 	}
-	for i, want := range []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5"} {
+	for i, want := range []string{"alt+2", "alt+3", "alt+4", "alt+5", "alt+6"} {
 		got := [5]*string{&h.Aux1, &h.Aux2, &h.Aux3, &h.Aux4, &h.Aux5}[i]
 		if *got != want {
 			t.Fatalf("aux%d 默认应为 %s: %s", i+1, want, *got)
 		}
+	}
+	if h.Motto != "alt+0" || h.Cmd != "alt+1" {
+		t.Fatalf("motto/cmd 默认不对: %+v", h)
 	}
 }
 
