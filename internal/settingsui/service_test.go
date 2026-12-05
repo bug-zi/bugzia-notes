@@ -82,6 +82,7 @@ func (noopOps) GlideNote(string, int, int, int, int)                        {}
 func (noopOps) Notify(string, string)                                       {}
 func (noopOps) EmitDoneChanged()                                            {}
 func (noopOps) PrimaryScreen() (float32, float32)                           { return 1920, 1080 }
+func (noopOps) VirtualScreen() (int, int, int, int, bool)                   { return 0, 0, 0, 0, false }
 
 func newPanelService(t *testing.T) (*Service, *wm.Controller) {
 	t.Helper()

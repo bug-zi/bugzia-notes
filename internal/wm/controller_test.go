@@ -36,6 +36,10 @@ type fakeOps struct {
 	confirms       []string
 	glides         []glideCall
 	doneChanged    int
+	createdXY      map[string][2]int
+	vsx, vsy       int
+	vsw, vsh       int
+	vsOK           bool // 默认 false = 守卫不触发，既有测试零改动
 }
 
 func newFakeOps() *fakeOps {
@@ -45,11 +49,13 @@ func newFakeOps() *fakeOps {
 		pins:       map[string]bool{},
 		fixes:      map[string]bool{},
 		hydratedMD: map[string]bool{},
+		createdXY:  map[string][2]int{},
 	}
 }
 
 func (f *fakeOps) CreateNoteWindow(rec model.NoteRecord, x, y, w, h int, hidden bool) {
 	f.created = append(f.created, rec.ID)
+	f.createdXY[rec.ID] = [2]int{x, y}
 	f.hidden[rec.ID] = hidden
 }
 
@@ -82,6 +88,10 @@ func (f *fakeOps) Notify(title, body string) { f.notify = append(f.notify, body)
 func (f *fakeOps) EmitDoneChanged() { f.doneChanged++ }
 
 func (f *fakeOps) PrimaryScreen() (float32, float32) { return 1920, 1080 }
+
+func (f *fakeOps) VirtualScreen() (int, int, int, int, bool) {
+	return f.vsx, f.vsy, f.vsw, f.vsh, f.vsOK
+}
 
 func newTestController(t *testing.T, notes ...model.NoteRecord) (*Controller, *fakeOps) {
 	t.Helper()
@@ -2011,5 +2021,232 @@ func TestCreateSlotNoteMainTitle(t *testing.T) {
 	auxRec, _ := ctl.recForTest(ids[1])
 	if auxRec.Title != "便签2" {
 		t.Fatalf("辅助便签默认标题应顺延（总数含主便签）: %q", auxRec.Title)
+	}
+}
+
+// rectFullyOffscreen 完全屏外判据（v5.0.1）：窗口与虚拟屏无任何像素交集。
+func TestRectFullyOffscreen(t *testing.T) {
+	vx, vy, vw, vh := 0, 0, 1707, 1067 // 本机探针实证的虚拟屏（150% DPI 逻辑值）
+	cases := []struct {
+		name           string
+		rx, ry, rw, rh int
+		want           bool
+	}{
+		{"屏外左", -300, 100, 200, 150, true},
+		{"屏外上", 100, -300, 200, 150, true},
+		{"屏外右", 1800, 100, 200, 150, true},
+		{"屏外下", 100, 1200, 200, 150, true},
+		{"事故停靠位", -21333, -21333, 620, 447, true},
+		{"部分左出", -100, 100, 200, 150, false},
+		{"部分上出", 100, -50, 200, 150, false},
+		{"部分右出", 1600, 100, 200, 150, false},
+		{"屏内", 100, 100, 200, 150, false},
+		{"负坐标合法", -500, -500, 700, 600, false},
+		{"右缘压屏右缘", 100, 100, 1607, 150, false},
+		{"左缘恰在屏右缘", 1707, 100, 200, 150, true},
+	}
+	for _, c := range cases {
+		if got := rectFullyOffscreen(c.rx, c.ry, c.rw, c.rh, vx, vy, vw, vh); got != c.want {
+			t.Fatalf("%s: rectFullyOffscreen(%d,%d,%d,%d) = %v, want %v",
+				c.name, c.rx, c.ry, c.rw, c.rh, got, c.want)
+		}
+	}
+}
+
+// offscreenRec 构造停靠位污染记录（(-21333,-21333)，2026-12-06 事故原值）。
+func offscreenRec(id string, slot int) model.NoteRecord {
+	rec := model.NewRecord("屏外", 620, 447, true)
+	rec.ID = id
+	rec.Slot = slot
+	rec.X, rec.Y = -21333, -21333
+	return rec
+}
+
+// newTestControllerWithOps 用外部 fakeOps 建控制器（需预设 vsOK 等字段时用）。
+func newTestControllerWithOps(t *testing.T, ops *fakeOps) (*Controller, *fakeOps) {
+	t.Helper()
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := NewController(ops, st)
+	t.Cleanup(st.Close)
+	return ctl, ops
+}
+
+// writeNotesFile 预置 notes.json（启动恢复测试用）。
+func writeNotesFile(t *testing.T, dir string, notes ...model.NoteRecord) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"version": 3, "notes": notes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 守卫三：rec 完全屏外（系统停靠污染/备份还原）启动时转装箱落屏内。
+func TestStartRestoresOffscreenRecPacked(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	writeNotesFile(t, dir, offscreenRec("off", 3))
+	ops := newFakeOps()
+	ops.vsOK = true // 虚拟屏 (0,0,1707,1067)——本机探针实证值
+	ops.vsw, ops.vsh = 1707, 1067
+	ctl := NewController(ops, st)
+	ctl.Start()
+	xy := ops.createdXY["off"]
+	if xy[0] < 0 || xy[0] >= 1707 || xy[1] < 0 || xy[1] >= 1067 {
+		t.Fatalf("屏外 rec 启动应转装箱落屏内, got %v", xy)
+	}
+}
+
+// ok=false（平台不支持）保持现状：按 rec 原样开窗。
+func TestStartOffscreenGuardDisabledKeepsRec(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	writeNotesFile(t, dir, offscreenRec("off", 3))
+	ops := newFakeOps() // vsOK=false
+	ctl := NewController(ops, st)
+	ctl.Start()
+	if xy := ops.createdXY["off"]; xy[0] != -21333 || xy[1] != -21333 {
+		t.Fatalf("ok=false 应按 rec 开窗, got %v", xy)
+	}
+}
+
+// 哨兵记录照旧装箱（needsPack 哨兵分支回归）。
+func TestStartSentinelStillPacked(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	rec := model.NewRecord("哨兵", 240, 220, true) // NewRecord 置 X/Y = 哨兵 -1
+	rec.ID, rec.Slot = "sent", 3
+	writeNotesFile(t, dir, rec)
+	ops := newFakeOps()
+	ctl := NewController(ops, st)
+	ctl.Start()
+	xy := ops.createdXY["sent"]
+	if xy[0] < 0 || xy[1] < 0 {
+		t.Fatalf("哨兵记录应照旧装箱落屏内, got %v", xy)
+	}
+}
+
+// 守卫三：导入屏外 rec 同样转装箱（ImportRecords 共用 needsPack）。
+func TestImportRecordsOffscreenRecPacked(t *testing.T) {
+	ops := newFakeOps()
+	ops.vsOK = true
+	ops.vsw, ops.vsh = 1707, 1067
+	ctl, _ := newTestControllerWithOps(t, ops)
+	n := ctl.ImportRecords([]model.NoteRecord{offscreenRec("imp", -1)})
+	if n != 1 {
+		t.Fatalf("应导入 1 条, got %d", n)
+	}
+	xy := ops.createdXY["imp"]
+	if xy[0] < 0 || xy[0] >= 1707 || xy[1] < 0 || xy[1] >= 1067 {
+		t.Fatalf("导入屏外 rec 应转装箱落屏内, got %v", xy)
+	}
+}
+
+// 守卫一：NoteMoved 上报完全屏外坐标（系统停靠位移）整体忽略。
+func TestNoteMovedRejectsFullyOffscreen(t *testing.T) {
+	rec := model.NewRecord("便签1", 240, 220, true)
+	rec.ID, rec.Slot = "n1", 3
+	rec.X, rec.Y = 100, 100
+	ctl, ops := newTestController(t, rec)
+	ops.vsOK = true
+	ops.vsw, ops.vsh = 1707, 1067
+	before, _ := ctl.recForTest("n1")
+	ctl.NoteMoved("n1", -21333, -21333)
+	after, _ := ctl.recForTest("n1")
+	if after.X != before.X || after.Y != before.Y {
+		t.Fatalf("屏外上报应整体忽略: before=(%d,%d) after=(%d,%d)", before.X, before.Y, after.X, after.Y)
+	}
+	if after.UpdatedAt != before.UpdatedAt {
+		t.Fatal("屏外上报不应刷 UpdatedAt")
+	}
+	if len(ops.glides) != 0 {
+		t.Fatalf("屏外上报不应触发兜底弹开, glides=%v", ops.glides)
+	}
+	ctl.NoteMoved("n1", 300, 400) // 屏内对照：照常记账
+	now, _ := ctl.recForTest("n1")
+	if now.X != 300 || now.Y != 400 {
+		t.Fatalf("屏内上报应照常记账, got (%d,%d)", now.X, now.Y)
+	}
+}
+
+// ok=false（平台不支持）保持现状放行。
+func TestNoteMovedGuardDisabledPassesThrough(t *testing.T) {
+	rec := model.NewRecord("便签1", 240, 220, true)
+	rec.ID, rec.Slot = "n1", 3
+	rec.X, rec.Y = 100, 100
+	ctl, _ := newTestController(t, rec) // vsOK=false
+	ctl.NoteMoved("n1", -21333, -21333)
+	now, _ := ctl.recForTest("n1")
+	if now.X != -21333 || now.Y != -21333 {
+		t.Fatalf("ok=false 应保持现状放行, got (%d,%d)", now.X, now.Y)
+	}
+}
+
+// 守卫二：召唤原位完全屏外（系统停靠污染）时装箱重摆屏内，rec 不写。
+func TestSummonOffscreenRepactsOnScreen(t *testing.T) {
+	rec := offscreenRec("n1", 3) // rec 初始 (-21333,-21333)，openRecord pack=false → px/py 同值
+	ctl, ops := newTestController(t, rec)
+	ops.vsOK = true
+	ops.vsw, ops.vsh = 1707, 1067
+	ctl.hideNote("n1") // newTestController 以可见建窗，召唤入口要求隐藏态
+	ctl.summonNote("n1", true)
+	if len(ops.glides) != 1 {
+		t.Fatalf("屏外召唤应重摆一次, glides=%v", ops.glides)
+	}
+	g := ops.glides[0]
+	if g.id != "n1" || g.x < 0 || g.x >= 1707 || g.y < 0 || g.y >= 1067 || g.ms != 0 {
+		t.Fatalf("重摆落点应屏内直落(ms=0), got %+v", g)
+	}
+	if ops.hidden["n1"] {
+		t.Fatal("重摆后应 Show")
+	}
+	now, _ := ctl.recForTest("n1")
+	if now.X != -21333 || now.Y != -21333 {
+		t.Fatalf("重摆不写 rec, got (%d,%d)", now.X, now.Y)
+	}
+}
+
+// 屏内召唤原位落地（不重摆）——「原位落地」主语义回归。
+func TestSummonOnscreenLandsInPlace(t *testing.T) {
+	rec := model.NewRecord("便签1", 240, 220, true)
+	rec.ID, rec.Slot = "n1", 3
+	rec.X, rec.Y = 300, 200
+	ctl, ops := newTestController(t, rec)
+	ops.vsOK = true
+	ops.vsw, ops.vsh = 1707, 1067
+	ctl.hideNote("n1") // 先隐藏再召唤
+	ctl.summonNote("n1", true)
+	if len(ops.glides) != 0 {
+		t.Fatalf("屏内召唤应原位不重摆, glides=%v", ops.glides)
+	}
+	if ops.hidden["n1"] {
+		t.Fatal("召唤后应可见")
+	}
+}
+
+// ok=false（平台不支持）保持现状原位落地。
+func TestSummonGuardDisabledLandsInPlace(t *testing.T) {
+	rec := offscreenRec("n1", 3)
+	ctl, ops := newTestController(t, rec) // vsOK=false：守卫不生效
+	ctl.summonNote("n1", true)
+	if len(ops.glides) != 0 {
+		t.Fatalf("ok=false 应保持现状原位落地, glides=%v", ops.glides)
 	}
 }

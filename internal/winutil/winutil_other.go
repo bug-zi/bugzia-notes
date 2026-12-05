@@ -25,3 +25,5 @@ func WindowRectLogical(hwnd uintptr) (x, y, wPx, hPx float32, ok bool) {
 }
 
 func PrimaryScreenLogical() (wPx, hPx float32) { return 1920, 1080 }
+
+func VirtualScreenRect() (x, y, w, h int, ok bool) { return 0, 0, 0, 0, false }

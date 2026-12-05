@@ -914,6 +914,11 @@ const (
 	dragTickMs  = 50
 )
 
+// VirtualScreen 虚拟屏逻辑边界（v5.0.1 屏外守卫）。
+func (o *wailsOps) VirtualScreen() (int, int, int, int, bool) {
+	return winutil.VirtualScreenRect()
+}
+
 // GlideNote 弹开动画：步进 tween（easeOutCubic），全程抑制 WindowDidMove 记账；
 // 同窗口再次调用 close 旧取消信号取旧起新。锁只护 map 访问，SetPosition 在锁外
 // （持锁 InvokeSync 等主线程会死锁）。

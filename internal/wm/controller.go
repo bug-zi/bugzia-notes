@@ -46,6 +46,9 @@ type WindowOps interface {
 	EmitDoneChanged()
 	// PrimaryScreen 主屏逻辑尺寸（装箱用）。
 	PrimaryScreen() (w, h float32)
+	// VirtualScreen 虚拟屏边界（逻辑坐标，含全部显示器）；ok=false = 平台
+	// 不支持（屏外守卫静默放行，v5.0.1）。
+	VirtualScreen() (x, y, w, h int, ok bool)
 }
 
 // NoteLive 一张活动便签：权威记录 + 最近实际摆放位置。
@@ -131,7 +134,7 @@ func (c *Controller) startRestore(hidden bool) {
 		if rec.Slot == model.SlotMain {
 			hasMain = true
 		}
-		c.openRecord(rec, rec.X == model.SentinelCoord || rec.Y == model.SentinelCoord, hidden)
+		c.openRecord(rec, c.needsPack(rec), hidden)
 	}
 	if !hasMain {
 		c.createSlotNote(model.SlotMain, hidden)
@@ -367,6 +370,31 @@ func (c *Controller) placeAndShow(live *NoteLive, pack, hidden bool) {
 	c.mu.Unlock()
 }
 
+// rectFullyOffscreen 窗口矩形与虚拟屏矩形无交集（v5.0.1 屏外守卫判据）。
+// 整数像素语义：窗口没有任何一列/行像素落在虚拟屏内才算完全屏外——
+// 部分拖出边缘（负坐标）合法；窗口右缘压住屏右缘仍有整幅可见，不拒。
+func rectFullyOffscreen(rx, ry, rw, rh, vx, vy, vw, vh int) bool {
+	return rx+rw <= vx || rx >= vx+vw || ry+rh <= vy || ry >= vy+vh
+}
+
+// needsPack 启动/导入装箱判定（v5.0.1）：哨兵或 rec 几何完全在虚拟屏外
+// （系统停靠坐标污染、备份还原、跨机拷贝的存量自愈）。ok=false 不转。
+func (c *Controller) needsPack(rec model.NoteRecord) bool {
+	if rec.X == model.SentinelCoord || rec.Y == model.SentinelCoord {
+		return true
+	}
+	vsx, vsy, vsw, vsh, ok := c.virtualScreen()
+	return ok && rectFullyOffscreen(rec.X, rec.Y,
+		model.ClampW(rec.W), model.ClampH(rec.H), vsx, vsy, vsw, vsh)
+}
+
+// virtualScreen 虚拟屏查询的守卫消费入口：宽/高 ≤ 0 视为无效（ok=false）——
+// 防御破碎返回值把屏内窗口误判屏外。
+func (c *Controller) virtualScreen() (int, int, int, int, bool) {
+	x, y, w, h, ok := c.ops.VirtualScreen()
+	return x, y, w, h, ok && w > 0 && h > 0
+}
+
 // packPos 默认装箱落点：优先读兄弟便签的最近实际摆放位置（px/py），
 // 未摆放过（哨兵）才回退其记录值（对应 bugzia「实时几何优先、记录兜底」）。
 // 负坐标是合法摆放（拖出屏幕左/上缘），只有哨兵值表示未摆放——
@@ -428,7 +456,32 @@ func (c *Controller) summonNote(id string, focus bool) {
 		c.mu.Unlock()
 		return
 	}
+	sx, sy := n.px, n.py
+	if sx == model.SentinelCoord || sy == model.SentinelCoord {
+		sx, sy = n.rec.X, n.rec.Y
+	}
+	w, h := liveSizeLocked(n)
 	c.mu.Unlock()
+
+	// v5.0.1 屏外守卫：原位完全不可见时装箱重摆——「原位落地」的唯一例外
+	// （原位不可见则原位无意义）。ms=0 直落，GlideNote 全程抑制 WindowDidMove
+	// 记账（suppressMove 置于入口，与 ms 无关）。状态先写，rec.X/Y 不动
+	// （哨兵/既有坐标语义不破，启动恢复由 needsPack 自愈）。
+	if vsx, vsy, vsw, vsh, ok := c.virtualScreen(); ok &&
+		rectFullyOffscreen(sx, sy, w, h, vsx, vsy, vsw, vsh) {
+		nx, ny := c.packPos(n, float32(w), float32(h))
+		c.mu.Lock()
+		n = c.findLocked(id) // packPos 期间可能被销毁
+		if n != nil {
+			n.px, n.py = nx, ny
+		}
+		c.mu.Unlock()
+		if n == nil {
+			return
+		}
+		c.ops.GlideNote(id, nx, ny, 0, 0)
+		log.Printf("[summon] %s 原位 (%d,%d) 完全屏外，重摆 (%d,%d)", id, sx, sy, nx, ny)
+	}
 
 	c.ops.ShowNote(id)
 	c.mu.Lock()
@@ -622,10 +675,26 @@ func (c *Controller) SetTitle(id, title string) {
 	c.scheduleSave()
 }
 
-// NoteMoved 用户拖动结束（前端上报逻辑坐标）。
+// NoteMoved 用户拖动结束（前端上报逻辑坐标）。v5.0.1 屏外守卫：上报矩形
+// 完全在虚拟屏外（系统最小化停靠 -32000 一类的非用户位移）整体忽略——
+// 不写 rec/px、不刷 UpdatedAt、不弹开不落盘。手工拖动必然部分可见，
+// 不可能触发。
 func (c *Controller) NoteMoved(id string, x, y int) {
 	c.mu.Lock()
 	n := c.findLocked(id)
+	if n == nil {
+		c.mu.Unlock()
+		return
+	}
+	w, h := liveSizeLocked(n)
+	c.mu.Unlock()
+	if vsx, vsy, vsw, vsh, ok := c.virtualScreen(); ok &&
+		rectFullyOffscreen(x, y, w, h, vsx, vsy, vsw, vsh) {
+		log.Printf("[moved] %s 上报坐标 (%d,%d) 完全在虚拟屏外，忽略（疑似系统停靠）", id, x, y)
+		return
+	}
+	c.mu.Lock()
+	n = c.findLocked(id) // 判定期间可能被销毁
 	if n == nil {
 		c.mu.Unlock()
 		return
@@ -1136,7 +1205,7 @@ func (c *Controller) ImportRecords(recs []model.NoteRecord) int {
 		if rec.Title == "" {
 			rec.Title = c.nextDefaultTitle()
 		}
-		c.openRecord(rec, rec.X == model.SentinelCoord || rec.Y == model.SentinelCoord, false)
+		c.openRecord(rec, c.needsPack(rec), false)
 		added++
 	}
 	if added > 0 {

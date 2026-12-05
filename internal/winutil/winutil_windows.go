@@ -8,6 +8,7 @@ package winutil
 
 import (
 	"fmt"
+	"math"
 	"time"
 	"unsafe"
 
@@ -27,6 +28,11 @@ const (
 
 	smCxScreen = 0
 	smCyScreen = 1
+
+	smXVirtualScreen  = 76
+	smYVirtualScreen  = 77
+	smCxVirtualScreen = 78
+	smCyVirtualScreen = 79
 )
 
 var (
@@ -117,4 +123,26 @@ func PrimaryScreenLogical() (wPx, hPx float32) {
 	}
 	sf := float32(dpi) / 96
 	return float32(cx) / sf, float32(cy) / sf
+}
+
+// VirtualScreenRect 虚拟屏边界（逻辑像素，含全部显示器；v5.0.1 屏外守卫用）。
+// GetSystemMetrics 在 PerMonitorV2 进程按主屏 DPI 缩放返回，与窗口逻辑坐标
+// 同一参照（2026-12-06 单屏 150% 探针实证：0,0,1707,1067）；换算与
+// PrimaryScreenLogical 同款。混合 DPI 多屏的误差方向为漏判不钳（保守安全）。
+func VirtualScreenRect() (x, y, w, h int, ok bool) {
+	vx, _, _ := procGetSystemMetrics.Call(smXVirtualScreen)
+	vy, _, _ := procGetSystemMetrics.Call(smYVirtualScreen)
+	cx, _, _ := procGetSystemMetrics.Call(smCxVirtualScreen)
+	cy, _, _ := procGetSystemMetrics.Call(smCyVirtualScreen)
+	dpi := uintptr(96)
+	if err := procGetDpiForSystem.Find(); err == nil {
+		if d, _, _ := procGetDpiForSystem.Call(); d != 0 {
+			dpi = d
+		}
+	}
+	sf := float32(dpi) / 96
+	return int(math.Round(float64(int32(vx)) / float64(sf))),
+		int(math.Round(float64(int32(vy)) / float64(sf))),
+		int(math.Round(float64(int32(cx)) / float64(sf))),
+		int(math.Round(float64(int32(cy)) / float64(sf))), true
 }
