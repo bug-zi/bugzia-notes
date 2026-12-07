@@ -16,7 +16,7 @@ func TestApplyMottoStyleClampsSavesEmits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s := NewService(st, nil, nil, nil, "", "")
+	s := NewService(st, nil, nil, nil, "", "", "", "")
 	var got model.MottoStyle
 	s.SetEmitMottoStyle(func(ms model.MottoStyle) { got = ms })
 	if err := s.ApplyMottoStyle(model.MottoStyle{BgR: 300, BgG: -5, BgB: 88, BgAlpha: 2}); err != nil {
@@ -38,9 +38,31 @@ func TestApplyMottoStyleNilCallbackNoPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s := NewService(st, nil, nil, nil, "", "")
+	s := NewService(st, nil, nil, nil, "", "", "", "")
 	if err := s.ApplyMottoStyle(model.DefaultMottoStyle()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ApplyKnowledgeStyle：clamp 后落盘并触发回调（回调收到 clamp 后值，v5.1.0）。
+func TestApplyKnowledgeStyleClampsSavesEmits(t *testing.T) {
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", "", "", "")
+	var got model.KnowledgeStyle
+	s.SetEmitKnowledgeStyle(func(ks model.KnowledgeStyle) { got = ks })
+	if err := s.ApplyKnowledgeStyle(model.KnowledgeStyle{BgR: 300, BgG: -5, BgB: 88, BgAlpha: 2}); err != nil {
+		t.Fatal(err)
+	}
+	cur := s.GetSettings().KnowledgeStyle
+	if cur.BgR != 255 || cur.BgG != 0 || cur.BgB != 88 || cur.BgAlpha != 1 {
+		t.Fatalf("clamp 结果不符: %+v", cur)
+	}
+	if got != cur {
+		t.Fatalf("回调应收到 clamp 后值: %+v vs %+v", got, cur)
 	}
 }
 
@@ -51,7 +73,7 @@ func TestSetCmdWorkDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s := NewService(st, nil, nil, nil, "", "")
+	s := NewService(st, nil, nil, nil, "", "", "", "")
 	if err := s.SetCmdWorkDir("  D:\\x  "); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +114,7 @@ func newPanelService(t *testing.T) (*Service, *wm.Controller) {
 	}
 	t.Cleanup(st.Close)
 	ctl := wm.NewController(noopOps{}, st)
-	return NewService(st, ctl, nil, nil, "", ""), ctl
+	return NewService(st, ctl, nil, nil, "", "", "", ""), ctl
 }
 
 func TestGetStylePanel(t *testing.T) {

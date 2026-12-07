@@ -47,12 +47,12 @@ func TestFormatComboRoundTrip(t *testing.T) {
 func TestParseAllDefaultKeys(t *testing.T) {
 	binds, err := ParseAll(model.DefaultSettings().Hotkeys)
 	if err != nil {
-		t.Fatalf("默认十键应解析成功: %v", err)
+		t.Fatalf("默认十一键应解析成功: %v", err)
 	}
-	if len(binds) != 10 {
-		t.Fatalf("应注册 10 键: %d", len(binds))
+	if len(binds) != 11 {
+		t.Fatalf("应注册 11 键: %d", len(binds))
 	}
-	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto, IDCmd} {
+	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto, IDCmd, IDKnowledge} {
 		if _, ok := binds[id]; !ok {
 			t.Fatalf("id %d 缺失", id)
 		}
@@ -69,7 +69,7 @@ func TestParseAllDetectsDuplicateAcrossAux(t *testing.T) {
 
 func TestParseAllEmptyMeansDisabled(t *testing.T) {
 	h := model.DefaultSettings().Hotkeys
-	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto, h.Cmd = "", "", "", "", "", "", "", ""
+	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto, h.Cmd, h.Knowledge = "", "", "", "", "", "", "", "", ""
 	binds, err := ParseAll(h)
 	if err != nil || len(binds) != 2 {
 		t.Fatalf("留空应等于禁用（不注册）: %v %v", binds, err)
@@ -166,5 +166,51 @@ func TestParseAllCmdKey(t *testing.T) {
 
 	if got := Label(IDCmd); got != "cmd 窗口" {
 		t.Fatalf("Label(IDCmd) 应为 cmd 窗口, 实际 %q", got)
+	}
+}
+
+// 十一号键：知识卡片 alt+9 解析（v5.1.0）。
+func TestParseAllElevenKeys(t *testing.T) {
+	hs := model.HotkeySettings{
+		Toggle: "alt+n", Main: "alt+c", DestroyCurrent: "alt+z",
+		Aux1: "alt+2", Aux2: "alt+3", Aux3: "alt+4", Aux4: "alt+5", Aux5: "alt+6",
+		Motto: "alt+0", Cmd: "alt+1", Knowledge: "alt+9",
+	}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := binds[IDKnowledge]
+	if !ok {
+		t.Fatal("knowledge 键未解析")
+	}
+	if c.VK != 0x39 || c.Mod != modAlt {
+		t.Fatalf("alt+9 应为 MOD_ALT+VK_9, 实际 mod=%#x vk=%#x", c.Mod, c.VK)
+	}
+}
+
+// 十一键跨键查重覆盖 knowledge。
+func TestParseAllKnowledgeDuplicate(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n", Knowledge: "alt+n"}
+	if _, err := ParseAll(hs); err == nil {
+		t.Fatal("knowledge 与 toggle 键位重复应报错")
+	}
+}
+
+// knowledge 留空 = 禁用，不进 binds。
+func TestParseAllKnowledgeEmptyDisabled(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n"}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := binds[IDKnowledge]; ok {
+		t.Fatal("knowledge 留空应禁用")
+	}
+}
+
+func TestLabelKnowledge(t *testing.T) {
+	if got := Label(IDKnowledge); got != "知识卡片" {
+		t.Fatalf("Label(IDKnowledge) 应为 知识卡片, 实际 %q", got)
 	}
 }

@@ -39,6 +39,7 @@ type settingsFile struct {
 	AuxColors      [5]model.NoteColor   `json:"aux_colors"`
 	TodoCategories []string             `json:"todo_categories"`
 	MottoStyle     model.MottoStyle     `json:"motto_style"`
+	KnowledgeStyle model.KnowledgeStyle `json:"knowledge_style"`
 	CmdWorkDir     string               `json:"cmd_workdir"`
 }
 
@@ -323,6 +324,16 @@ func (s *Store) loadSettings() model.Settings {
 	if settingsCmdMissing(data) {
 		f.Hotkeys.Cmd = def.Hotkeys.Cmd
 	}
+	// v5.1.0：知识卡片上线前的旧文件无 hotkeys.knowledge 键 → 补默认 alt+9；
+	// 键存在（含空串 = 用户禁用）→ 完全信任文件值。同 hotkeys.motto 缺键探测先例。
+	if settingsKnowledgeMissing(data) {
+		f.Hotkeys.Knowledge = def.Hotkeys.Knowledge
+	}
+	// v5.1.0：知识卡片样式上线前的旧文件无 knowledge_style 键 → 补默认
+	//（玫红 0.9，升级视觉零变化）；键存在 → 完全信任文件值。同 motto_style 先例。
+	if settingsKnowledgeStyleMissing(data) {
+		f.KnowledgeStyle = def.KnowledgeStyle
+	}
 	// v4.8.0：辅助键位后移——旧默认整组 alt+1~alt+5 → alt+2~alt+6（alt+1 让位
 	// cmd 键）；任一自定义则整组不动。幂等：后移结果不含旧默认，不会二次迁移。
 	// 内存值迁移，随下次设置落盘自然持久化。
@@ -338,6 +349,7 @@ func (s *Store) loadSettings() model.Settings {
 		AuxColors:      f.AuxColors,
 		TodoCategories: cats,
 		MottoStyle:     normalizeMottoStyle(f.MottoStyle, def.MottoStyle),
+		KnowledgeStyle: normalizeKnowledgeStyle(f.KnowledgeStyle, def.KnowledgeStyle),
 		CmdWorkDir:     f.CmdWorkDir,
 	}
 }
@@ -392,6 +404,48 @@ func settingsCmdMissing(data []byte) bool {
 	}
 	_, ok = hk["cmd"]
 	return !ok
+}
+
+// settingsKnowledgeMissing 判断 settings.json 原文是否没有 hotkeys.knowledge 键
+//（v5.1.0 之前的文件）。任一层解析失败视为缺键（调用点上游已对整体损坏
+// 回退默认，此处结果无影响）。模式同 settingsCmdMissing。
+func settingsKnowledgeMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	raw, ok := top["hotkeys"]
+	if !ok {
+		return true
+	}
+	var hk map[string]json.RawMessage
+	if json.Unmarshal(raw, &hk) != nil {
+		return true
+	}
+	_, ok = hk["knowledge"]
+	return !ok
+}
+
+// settingsKnowledgeStyleMissing 判断 settings.json 原文是否没有 knowledge_style
+// 键（v5.1.0 之前的文件）。任一层解析失败视为缺键。模式同 settingsMottoStyleMissing。
+func settingsKnowledgeStyleMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	_, ok := top["knowledge_style"]
+	return !ok
+}
+
+// normalizeKnowledgeStyle 兜底手工编辑的越界字段（同 normalizeMottoStyle）。
+func normalizeKnowledgeStyle(n, def model.KnowledgeStyle) model.KnowledgeStyle {
+	n.BgR = int(model.ClampU8(n.BgR))
+	n.BgG = int(model.ClampU8(n.BgG))
+	n.BgB = int(model.ClampU8(n.BgB))
+	if n.BgAlpha <= 0 || n.BgAlpha > 1 {
+		n.BgAlpha = def.BgAlpha
+	}
+	return n
 }
 
 // shiftAuxHotkeys v4.8.0 辅助键位后移：旧默认整组 alt+1~alt+5 → alt+2~alt+6
@@ -457,7 +511,7 @@ func (s *Store) SetSettings(v model.Settings) {
 // SaveSettingsNow 更新内存态并立即落盘。
 func (s *Store) SaveSettingsNow(v model.Settings) error {
 	s.SetSettings(v)
-	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle, CmdWorkDir: v.CmdWorkDir}
+	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle, KnowledgeStyle: v.KnowledgeStyle, CmdWorkDir: v.CmdWorkDir}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

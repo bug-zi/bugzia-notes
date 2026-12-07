@@ -39,6 +39,17 @@ export function ApplyHotkeys(hs) {
 }
 
 /**
+ * ApplyKnowledgeStyle 应用知识卡片样式（设置窗口「知识卡片样式」区块，
+ * v5.1.0）：clamp 后立即落盘，并经注入回调向 knowledge 窗口推 knowledge:style
+ * （回调 nil 或窗口不存在时静默跳过）。同 ApplyMottoStyle。
+ * @param {model$0.KnowledgeStyle} style
+ * @returns {$CancellablePromise<void>}
+ */
+export function ApplyKnowledgeStyle(style) {
+    return $Call.ByID(2744521847, style);
+}
+
+/**
  * ApplyMottoStyle 应用语录面板样式（设置窗口「语录面板样式」区块，v4.6.0）：
  * clamp 后立即落盘，并经注入回调向 motto 窗口推 motto:style（回调 nil 或
  * 窗口不存在时静默跳过）。仅落盘不广播，便签样式不受影响。
@@ -89,6 +100,16 @@ export function CheckUpdate() {
 }
 
 /**
+ * DiscardKnowledge 丢弃进 workspace 回收站（「丢弃」按钮，v5.1.0）：软删 +
+ * recycle_bin 整行存档，workspace 内可还原。
+ * @param {number} id
+ * @returns {$CancellablePromise<void>}
+ */
+export function DiscardKnowledge(id) {
+    return $Call.ByID(1298771372, id);
+}
+
+/**
  * GetAutoStart 读开机自启动状态（注册表 Run 键为事实来源）。
  * 读失败按未启用处理并记日志（开关仍可写，写入成功即恢复一致）。
  * @returns {$CancellablePromise<boolean>}
@@ -122,12 +143,34 @@ export function GetStylePanel(id) {
 }
 
 /**
+ * KnowledgeCard 单张卡片正文（前端翻到新张按需拉取；md 缺失返回空串，
+ * 前端显示占位提示）。
+ * @param {number} id
+ * @returns {$CancellablePromise<string>}
+ */
+export function KnowledgeCard(id) {
+    return $Call.ByID(427820944, id);
+}
+
+/**
  * ListDone 留痕条目快照（新到旧），记事簿窗口经 Call.ByName 调用。
  * @returns {$CancellablePromise<model$0.DoneEntry[]>}
  */
 export function ListDone() {
     return $Call.ByID(1092149058).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType3($result);
+    }));
+}
+
+/**
+ * ListKnowledgeCards 知识卡片面板数据（待学习区元数据全量，id 降序原始序；
+ * 前端洗牌随机起头、正文按需 KnowledgeCard 拉取，v5.1.0）。error 非空时前端
+ * 显示错误文案，不再重试（下次召唤自然重读）。
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function ListKnowledgeCards() {
+    return $Call.ByID(2158510573).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
     }));
 }
 
@@ -161,6 +204,16 @@ export function ListTodoCategories() {
     return $Call.ByID(611451250).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType6($result);
     }));
+}
+
+/**
+ * MarkLearned 标记已学会（知识卡片面板「学会了」按钮，v5.1.0）：写
+ * bugzi_workspace 库，语句与 workspace 自身实现完全一致（spec §2 纪律）。
+ * @param {number} id
+ * @returns {$CancellablePromise<void>}
+ */
+export function MarkLearned(id) {
+    return $Call.ByID(1879546650, id);
 }
 
 /**
@@ -222,6 +275,15 @@ export function SetAutoStart(enable) {
  */
 export function SetCmdWorkDir(dir) {
     return $Call.ByID(4279387882, dir);
+}
+
+/**
+ * SetEmitKnowledgeStyle 注入知识卡片样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
+ * @param {any} fn
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetEmitKnowledgeStyle(fn) {
+    return $Call.ByID(121003248, fn);
 }
 
 /**

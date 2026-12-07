@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>bugzia-notes 知识卡片</title>
+<link rel="stylesheet" href="/assets/knowledge.css">
+</head>
+<body>
+<div class="knowledge-root" id="root">
+  <div class="knowledge-head">
+    <span class="knowledge-term" id="term"></span>
+    <span class="knowledge-section" id="section"></span>
+    <span class="knowledge-count" id="count"></span>
+  </div>
+  <div class="knowledge-body" id="body"></div>
+  <div class="knowledge-foot">
+    <button class="knowledge-btn" id="btn-discard">丢弃</button>
+    <button class="knowledge-btn knowledge-btn-main" id="btn-learn">学会了</button>
+    <span class="knowledge-msg" id="msg"></span>
+    <span class="knowledge-hint" id="hint">a / d 切换</span>
+  </div>
+</div>
+<script type="module" src="/assets/knowledge-view.js"></script>
+</body>
+</html>

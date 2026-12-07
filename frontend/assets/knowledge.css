@@ -1,0 +1,215 @@
+/* 知识卡片面板：便签风格移植（无边框透明圆角白字，恒置顶悬浮，v5.1.0）。
+   头部可拖动（--wails-draggable: drag），正文区内部滚动。
+   面板样式：设置窗口可调，JS 经 style.setProperty 覆写；此处为默认值
+  （玫红 0.9，与 DefaultKnowledgeStyle 一致） */
+:root {
+  --kbg-rgb: 201, 88, 119;
+  --kbg-alpha: 0.9;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  height: 100%;
+  overflow: hidden;
+}
+
+.knowledge-root {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(var(--kbg-rgb), var(--kbg-alpha));
+  color: #fff;
+  border-radius: 10px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  user-select: none;
+  overflow: hidden;
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.knowledge-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  --wails-draggable: drag;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  min-width: 0;
+}
+
+.knowledge-term {
+  font-size: 17px;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.knowledge-section {
+  flex: 0 0 auto;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 1px 8px;
+}
+
+.knowledge-section:empty {
+  display: none;
+}
+
+.knowledge-count {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.knowledge-count:empty {
+  display: none;
+}
+
+.knowledge-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  --wails-draggable: no-drag;
+}
+
+.knowledge-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.knowledge-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+
+/* md.js 渲染产物：白色系排版（同便签 .note-text.md 的约定） */
+.knowledge-body h1,
+.knowledge-body h2,
+.knowledge-body h3 {
+  margin: 0.6em 0 0.3em;
+  line-height: 1.4;
+}
+
+.knowledge-body p {
+  margin: 0.35em 0;
+}
+
+.knowledge-body pre {
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.knowledge-body code {
+  font-family: Consolas, monospace;
+  font-size: 13px;
+}
+
+.knowledge-body :not(pre) > code {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.knowledge-body blockquote {
+  margin: 0.4em 0;
+  padding: 2px 10px;
+  border-left: 3px solid rgba(255, 255, 255, 0.45);
+  opacity: 0.92;
+}
+
+.knowledge-body a {
+  color: #fff;
+}
+
+.knowledge-body ul,
+.knowledge-body ol {
+  margin: 0.3em 0;
+  padding-left: 1.4em;
+}
+
+.knowledge-body hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  margin: 0.6em 0;
+}
+
+.knowledge-empty {
+  opacity: 0.85;
+  font-size: 14px;
+  padding-top: 24px;
+  text-align: center;
+}
+
+.knowledge-placeholder {
+  opacity: 0.6;
+  font-size: 13px;
+}
+
+.knowledge-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  --wails-draggable: no-drag;
+}
+
+.knowledge-btn {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  padding: 4px 16px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.knowledge-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.knowledge-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.knowledge-btn-main {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.knowledge-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.knowledge-hint {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.knowledge-hint:empty {
+  display: none;
+}

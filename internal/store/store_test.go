@@ -823,3 +823,100 @@ func TestLoadSettingsCorruptFallsBackDefault(t *testing.T) {
 		t.Fatalf("损坏文件应回退默认, 实际 %+v", ms)
 	}
 }
+
+// settings：旧 v2 文件无 hotkeys.knowledge 键（知识卡片上线前）→ 补默认 alt+9。
+func TestLoadSettingsKnowledgeDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Knowledge; got != "alt+9" {
+		t.Fatalf("旧文件缺 knowledge 键应补默认 alt+9, 实际 %q", got)
+	}
+}
+
+// settings：knowledge 键存在但空串 = 用户主动禁用，不补默认。
+func TestLoadSettingsKnowledgeExplicitEmptyDisabled(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n","knowledge":""},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.Knowledge; got != "" {
+		t.Fatalf("显式空串 = 禁用应保持空, 实际 %q", got)
+	}
+}
+
+// settings：旧文件无 knowledge_style 键 → 补默认玫红 0.9（视觉零变化）。
+func TestLoadSettingsKnowledgeStyleDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ks := s.Settings().KnowledgeStyle
+	if ks.BgR != 201 || ks.BgG != 88 || ks.BgB != 119 || ks.BgAlpha != 0.9 {
+		t.Fatalf("缺 knowledge_style 键应补默认玫红 0.9, 实际 %+v", ks)
+	}
+}
+
+// settings：显式 knowledge_style 完全信任（黑底 alpha 1 是合法状态，同 motto_style 先例）。
+func TestLoadSettingsKnowledgeStyleExplicitTrusted(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null],"knowledge_style":{"bg_r":0,"bg_g":0,"bg_b":0,"bg_alpha":1}}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ks := s.Settings().KnowledgeStyle
+	if ks.BgR != 0 || ks.BgAlpha != 1 {
+		t.Fatalf("显式黑底 alpha1 应保留, 实际 %+v", ks)
+	}
+}
+
+// settings：knowledge + knowledge_style round-trip。
+func TestSaveSettingsRoundTripKnowledge(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.Hotkeys.Knowledge = "alt+k"
+	cur.KnowledgeStyle = model.KnowledgeStyle{BgR: 40, BgG: 60, BgB: 90, BgAlpha: 0.8}
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	got := s2.Settings()
+	if got.Hotkeys.Knowledge != "alt+k" {
+		t.Fatalf("knowledge round-trip 应保持 alt+k, 实际 %q", got.Hotkeys.Knowledge)
+	}
+	if got.KnowledgeStyle != (model.KnowledgeStyle{BgR: 40, BgG: 60, BgB: 90, BgAlpha: 0.8}) {
+		t.Fatalf("knowledge_style round-trip 应保持, 实际 %+v", got.KnowledgeStyle)
+	}
+}

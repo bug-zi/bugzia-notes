@@ -15,11 +15,12 @@ import (
 	"bugzia-notes/internal/model"
 	"bugzia-notes/internal/quote"
 	"bugzia-notes/internal/store"
+	"bugzia-notes/internal/wiki"
 	"bugzia-notes/internal/wm"
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v5.0.1"
+const Version = "v5.1.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -32,12 +33,16 @@ type Service struct {
 	picDir string // 粘贴图片目录（main 注入，v4.2.0）
 	mottoPath string // bugzi_workspace 格言库路径（main 注入，v4.4.0）
 	emitMottoStyle func(model.MottoStyle) // 语录样式广播回调（main 注入，v4.6.0）
+	knowledgePath    string // bugzi.db 路径（main 注入，v5.1.0 知识卡片）
+	knowledgeDataDir string // bugzi_workspace 数据目录（md\wiki\ 正文前缀，v5.1.0）
+	emitKnowledgeStyle func(model.KnowledgeStyle) // 知识卡片样式广播回调（main 注入，v5.1.0）
 }
 
 // NewService 构建设置服务。picDir 为粘贴图片目录（v4.2.0）；mottoPath 为
-// bugzi.db 路径（v4.4.0，main 用 quote.ResolveDBPath 算好传入）。
-func NewService(st *store.Store, ctl *wm.Controller, mgr *hotkey.Manager, fire func(id int), picDir string, mottoPath string) *Service {
-	return &Service{st: st, ctl: ctl, mgr: mgr, fire: fire, picDir: picDir, mottoPath: mottoPath}
+// bugzi.db 路径（v4.4.0）；knowledgePath/knowledgeDataDir 为知识卡片库与
+// 数据目录（v5.1.0，main 用 wiki.ResolveDBPath/ResolveDataDir 算好传入）。
+func NewService(st *store.Store, ctl *wm.Controller, mgr *hotkey.Manager, fire func(id int), picDir string, mottoPath string, knowledgePath string, knowledgeDataDir string) *Service {
+	return &Service{st: st, ctl: ctl, mgr: mgr, fire: fire, picDir: picDir, mottoPath: mottoPath, knowledgePath: knowledgePath, knowledgeDataDir: knowledgeDataDir}
 }
 
 // GetSettings 读取当前设置（样式默认 + 键位）。
@@ -62,6 +67,63 @@ func (s *Service) ListMottos() map[string]any {
 		return map[string]any{"items": []any{}, "error": "格言库读取失败"}
 	}
 	return map[string]any{"items": items, "error": ""}
+}
+
+// ListKnowledgeCards 知识卡片面板数据（待学习区元数据全量，id 降序原始序；
+// 前端洗牌随机起头、正文按需 KnowledgeCard 拉取，v5.1.0）。error 非空时前端
+// 显示错误文案，不再重试（下次召唤自然重读）。
+func (s *Service) ListKnowledgeCards() map[string]any {
+	cards, err := wiki.ListLearn(s.knowledgePath)
+	if err != nil {
+		log.Println("[knowledge] 读取失败:", err)
+		if errors.Is(err, wiki.ErrNotFound) {
+			return map[string]any{"cards": []any{}, "error": "未找到知识库"}
+		}
+		return map[string]any{"cards": []any{}, "error": "知识库读取失败"}
+	}
+	if cards == nil {
+		cards = []wiki.LearnCard{}
+	}
+	return map[string]any{"cards": cards, "error": ""}
+}
+
+// KnowledgeCard 单张卡片正文（前端翻到新张按需拉取；md 缺失返回空串，
+// 前端显示占位提示）。
+func (s *Service) KnowledgeCard(id int) (string, error) {
+	return wiki.ReadCard(s.knowledgeDataDir, id), nil
+}
+
+// MarkLearned 标记已学会（知识卡片面板「学会了」按钮，v5.1.0）：写
+// bugzi_workspace 库，语句与 workspace 自身实现完全一致（spec §2 纪律）。
+func (s *Service) MarkLearned(id int) error {
+	return wiki.MarkLearned(s.knowledgePath, id)
+}
+
+// DiscardKnowledge 丢弃进 workspace 回收站（「丢弃」按钮，v5.1.0）：软删 +
+// recycle_bin 整行存档，workspace 内可还原。
+func (s *Service) DiscardKnowledge(id int) error {
+	return wiki.Discard(s.knowledgePath, id)
+}
+
+// ApplyKnowledgeStyle 应用知识卡片样式（设置窗口「知识卡片样式」区块，
+// v5.1.0）：clamp 后立即落盘，并经注入回调向 knowledge 窗口推 knowledge:style
+//（回调 nil 或窗口不存在时静默跳过）。同 ApplyMottoStyle。
+func (s *Service) ApplyKnowledgeStyle(style model.KnowledgeStyle) error {
+	cur := s.st.Settings()
+	cur.KnowledgeStyle = model.KnowledgeStyle{
+		BgR:     int(model.ClampU8(style.BgR)),
+		BgG:     int(model.ClampU8(style.BgG)),
+		BgB:     int(model.ClampU8(style.BgB)),
+		BgAlpha: model.Clamp01(style.BgAlpha),
+	}
+	if err := s.st.SaveSettingsNow(cur); err != nil {
+		return err
+	}
+	log.Printf("[style] 知识卡片样式已应用并落盘: alpha=%v", cur.KnowledgeStyle.BgAlpha)
+	if s.emitKnowledgeStyle != nil {
+		s.emitKnowledgeStyle(cur.KnowledgeStyle)
+	}
+	return nil
 }
 
 // ListDone 留痕条目快照（新到旧），记事簿窗口经 Call.ByName 调用。
@@ -254,6 +316,9 @@ func (s *Service) SetOpenChangelog(fn func()) { s.open = fn }
 
 // SetEmitMottoStyle 注入语录样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
 func (s *Service) SetEmitMottoStyle(fn func(model.MottoStyle)) { s.emitMottoStyle = fn }
+
+// SetEmitKnowledgeStyle 注入知识卡片样式广播回调（main 在 app 构建后设置；nil 时静默跳过）。
+func (s *Service) SetEmitKnowledgeStyle(fn func(model.KnowledgeStyle)) { s.emitKnowledgeStyle = fn }
 
 // OpenChangelog 打开更新日志弹窗（设置窗口按钮，前端经绑定调用；v2.2.1）。
 func (s *Service) OpenChangelog() {

@@ -15,7 +15,7 @@ const hk = {
   toggle: $("hk-toggle"), main: $("hk-main"), destroy: $("hk-destroy"),
   aux1: $("hk-aux1"), aux2: $("hk-aux2"), aux3: $("hk-aux3"),
   aux4: $("hk-aux4"), aux5: $("hk-aux5"), motto: $("hk-motto"),
-  cmd: $("hk-cmd"),
+  cmd: $("hk-cmd"), knowledge: $("hk-knowledge"),
 };
 let applying = false;
 
@@ -135,6 +135,7 @@ $("apply-hotkeys").addEventListener("click", async () => {
       aux5: hk.aux5.value.trim(),
       motto: hk.motto.value.trim(),
       cmd: hk.cmd.value.trim(),
+      knowledge: hk.knowledge.value.trim(),
     });
     if (r.error) {
       msg.textContent = r.error;
@@ -236,6 +237,48 @@ mottoBgColor.addEventListener("input", () => {
   mottoApplyTimer = setTimeout(applyMottoStyle, 200);
 });
 
+/* ── 知识卡片样式（背景色 + 不透明度，改动实时生效；v5.1.0，同语录样式模式）── */
+
+const knowledgeBgColor = $("knowledge-bg-color");
+const knowledgeBgA = $("knowledge-bg-a");
+const knowledgeMsg = $("knowledge-style-msg");
+
+async function applyKnowledgeStyle() {
+  const rgb = hexToRgb(knowledgeBgColor.value);
+  const a = parseFloat(knowledgeBgA.value);
+  if (rgb === null || !Number.isFinite(a)) return; // 输入未完整：忽略本次
+  try {
+    await wails.Call.ByName(NS + "ApplyKnowledgeStyle", {
+      bg_r: rgb.r, bg_g: rgb.g, bg_b: rgb.b, bg_alpha: a,
+    });
+    knowledgeMsg.textContent = "已应用";
+    setTimeout(() => { if (knowledgeMsg.textContent === "已应用") knowledgeMsg.textContent = ""; }, 3000);
+  } catch (err) {
+    knowledgeMsg.textContent = "应用失败：" + err;
+  }
+}
+
+for (const p of presets) {
+  const b = document.createElement("button");
+  b.className = "swatch";
+  b.title = p.name;
+  b.style.background = `rgb(${p.rgb.join(",")})`;
+  b.addEventListener("click", () => {
+    knowledgeBgColor.value = rgbToHex({ r: p.rgb[0], g: p.rgb[1], b: p.rgb[2] });
+    applyKnowledgeStyle();
+  });
+  $("knowledge-swatches").appendChild(b);
+}
+
+knowledgeBgA.addEventListener("change", applyKnowledgeStyle);
+/* 调色盘拖动取色实时生效；尾随 200ms 补应用保证最终值落盘（同语录样式模式） */
+let knowledgeApplyTimer = null;
+knowledgeBgColor.addEventListener("input", () => {
+  applyKnowledgeStyle();
+  clearTimeout(knowledgeApplyTimer);
+  knowledgeApplyTimer = setTimeout(applyKnowledgeStyle, 200);
+});
+
 /* ── 开机自启动（注册表 Run 键为事实来源，后端 GetAutoStart/SetAutoStart）── */
 
 const autoSwitch = $("autostart-switch");
@@ -300,6 +343,7 @@ async function init() {
     hk.aux5.value = s.hotkeys?.aux5 ?? "alt+6";
     hk.motto.value = s.hotkeys?.motto ?? "alt+0";
     hk.cmd.value = s.hotkeys?.cmd ?? "alt+1";
+    hk.knowledge.value = s.hotkeys?.knowledge ?? "alt+9";
     $("cmd-workdir").value = s.cmd_workdir ?? "";
     const ac = s.aux_colors ?? [];
     auxInputs.forEach((el, i) => {
@@ -308,6 +352,9 @@ async function init() {
     const ms = s.motto_style ?? {};
     mottoBgColor.value = rgbToHex({ r: ms.bg_r ?? 201, g: ms.bg_g ?? 88, b: ms.bg_b ?? 119 });
     mottoBgA.value = ms.bg_alpha ?? 0.9;
+    const ks = s.knowledge_style ?? {};
+    knowledgeBgColor.value = rgbToHex({ r: ks.bg_r ?? 201, g: ks.bg_g ?? 88, b: ks.bg_b ?? 119 });
+    knowledgeBgA.value = ks.bg_alpha ?? 0.9;
     try {
       autoSwitch.checked = await wails.Call.ByName(NS + "GetAutoStart");
     } catch {

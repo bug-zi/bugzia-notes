@@ -63,7 +63,7 @@ export class DoneEntry {
 }
 
 /**
- * HotkeySettings 九条全局快捷键的键位描述（"alt+n" 形式）。
+ * HotkeySettings 十一条全局快捷键的键位描述（"alt+n" 形式）。
  * Create 为 v1 遗留字段：settings.json v1→v2 升级时继承给 Main，此后不再读写。
  */
 export class HotkeySettings {
@@ -156,6 +156,14 @@ export class HotkeySettings {
              */
             this["cmd"] = "";
         }
+        if (!("knowledge" in $$source)) {
+            /**
+             * 知识卡片（v5.1.0；旧文件缺键由 store 补默认）
+             * @member
+             * @type {string}
+             */
+            this["knowledge"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -168,6 +176,58 @@ export class HotkeySettings {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new HotkeySettings(/** @type {Partial<HotkeySettings>} */($$parsedSource));
+    }
+}
+
+/**
+ * KnowledgeStyle 知识卡片面板样式（v5.1.0）。结构同 MottoStyle，文字固定白色。
+ */
+export class KnowledgeStyle {
+    /**
+     * Creates a new KnowledgeStyle instance.
+     * @param {Partial<KnowledgeStyle>} [$$source = {}] - The source object to create the KnowledgeStyle.
+     */
+    constructor($$source = {}) {
+        if (!("bg_r" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_r"] = 0;
+        }
+        if (!("bg_g" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_g"] = 0;
+        }
+        if (!("bg_b" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_b"] = 0;
+        }
+        if (!("bg_alpha" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["bg_alpha"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new KnowledgeStyle instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {KnowledgeStyle}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new KnowledgeStyle(/** @type {Partial<KnowledgeStyle>} */($$parsedSource));
     }
 }
 
@@ -523,6 +583,14 @@ export class Settings {
              */
             this["motto_style"] = (new MottoStyle());
         }
+        if (!("knowledge_style" in $$source)) {
+            /**
+             * 知识卡片样式（v5.1.0）
+             * @member
+             * @type {KnowledgeStyle}
+             */
+            this["knowledge_style"] = (new KnowledgeStyle());
+        }
         if (!("cmd_workdir" in $$source)) {
             /**
              * cmd 窗口起始目录（v4.8.0，空=exe 同目录）
@@ -546,6 +614,7 @@ export class Settings {
         const $$createField2_0 = $$createType3;
         const $$createField3_0 = $$createType4;
         const $$createField4_0 = $$createType5;
+        const $$createField5_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("note" in $$parsedSource) {
             $$parsedSource["note"] = $$createField0_0($$parsedSource["note"]);
@@ -562,6 +631,9 @@ export class Settings {
         if ("motto_style" in $$parsedSource) {
             $$parsedSource["motto_style"] = $$createField4_0($$parsedSource["motto_style"]);
         }
+        if ("knowledge_style" in $$parsedSource) {
+            $$parsedSource["knowledge_style"] = $$createField5_0($$parsedSource["knowledge_style"]);
+        }
         return new Settings(/** @type {Partial<Settings>} */($$parsedSource));
     }
 }
@@ -573,3 +645,4 @@ const $$createType2 = NoteColor.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
 const $$createType5 = MottoStyle.createFrom;
+const $$createType6 = KnowledgeStyle.createFrom;

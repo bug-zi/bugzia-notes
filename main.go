@@ -30,6 +30,7 @@ import (
 	"bugzia-notes/internal/settingsui"
 	"bugzia-notes/internal/store"
 	"bugzia-notes/internal/updater"
+	"bugzia-notes/internal/wiki"
 	"bugzia-notes/internal/winutil"
 	"bugzia-notes/internal/wm"
 )
@@ -58,11 +59,13 @@ func main() {
 	// toggleMottoFn 语录面板入口闭包（v4.4.0）：声明在前、app/svc 就绪后赋值；
 	// 闭包捕获变量本身，热键注册（rebindHotkeys）时必已就绪
 	var toggleMottoFn func()
+	// toggleKnowledgeFn 知识卡片面板入口闭包（v5.1.0）：同 toggleMottoFn 模式
+	var toggleKnowledgeFn func()
 	// toggleCmdFn cmd 窗口入口闭包（v4.8.0）：Toggle 内部含最长 4s 拉起轮询，
 	// 必须 goroutine 化，不能阻塞 wails 主线程（InvokeAsync 回调栈）。
 	toggleCmdFn := func() { go cmdwin.Toggle(dir, cmdWorkDir(st)) }
 	hotkeyFire := func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn, toggleKnowledgeFn) })
 	}
 
 	// 更新器：GitHub Releases 检查 + 自更新
@@ -75,7 +78,9 @@ func main() {
 		Current:   settingsui.Version,
 	}
 
-	svc := settingsui.NewService(st, ctl, hotkeyMgr, hotkeyFire, picDir, quote.ResolveDBPath(userConfigDirSafe()))
+	svc := settingsui.NewService(st, ctl, hotkeyMgr, hotkeyFire, picDir,
+		quote.ResolveDBPath(userConfigDirSafe()),
+		wiki.ResolveDBPath(userConfigDirSafe()), wiki.ResolveDataDir(userConfigDirSafe()))
 
 	app := application.New(application.Options{
 		Name: "bugzia-notes",
@@ -101,7 +106,15 @@ func main() {
 			}
 		})
 	})
+	svc.SetEmitKnowledgeStyle(func(ks model.KnowledgeStyle) {
+		application.InvokeAsync(func() {
+			if w := lookupWindow(app, "knowledge"); w != nil {
+				w.EmitEvent("knowledge:style", ks)
+			}
+		})
+	})
 	toggleMottoFn = func() { toggleMotto(app, svc) }
+	toggleKnowledgeFn = func() { toggleKnowledge(app, svc) }
 
 	// 首次运行（本应用尚无 settings.json）自动迁移 bugzia 配置
 	//（便签样式默认 + 便签三键；summon 属输入条不迁移）
@@ -124,7 +137,7 @@ func main() {
 	}
 
 	// 全局快捷键（默认键位沿用 bugzia；设置窗口可改）
-	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl, toggleMottoFn, toggleCmdFn)
+	rebindHotkeys(hotkeyMgr, st.Settings().Hotkeys, ctl, toggleMottoFn, toggleCmdFn, toggleKnowledgeFn)
 
 	// 恢复便签。必须放后台 goroutine：同步调用会让 HWNDByTitleWait
 	// 阻塞 main goroutine，而窗口要等下面的 app.Run() 启动主循环才真正
@@ -183,7 +196,7 @@ func gcPictures(dir string, st *store.Store) {
 	}
 }
 
-func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn, toggleCmdFn func()) {
+func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn, toggleCmdFn, toggleKnowledgeFn func()) {
 	switch id {
 	case hotkey.IDToggle:
 		ctl.ToggleMainSet() // v2.2.0：集合切换（主便签 + 自由便签），辅助键不受影响
@@ -209,17 +222,21 @@ func dispatchHotkey(ctl *wm.Controller, id int, toggleMottoFn, toggleCmdFn func(
 		if toggleCmdFn != nil { // 装配早期理论上不会触发，守卫兜底
 			toggleCmdFn() // v4.8.0：cmd 窗口召唤/隐藏
 		}
+	case hotkey.IDKnowledge:
+		if toggleKnowledgeFn != nil { // 装配早期理论上不会触发，守卫兜底
+			toggleKnowledgeFn() // v5.1.0：知识卡片面板召唤/收起
+		}
 	}
 }
 
-func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller, toggleMottoFn, toggleCmdFn func()) {
+func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Controller, toggleMottoFn, toggleCmdFn, toggleKnowledgeFn func()) {
 	binds, err := hotkey.ParseAll(hs)
 	if err != nil {
 		log.Printf("默认快捷键解析失败（忽略）: %v", err)
 		return
 	}
 	for id, rerr := range mgr.Apply(binds, func(id int) {
-		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn) })
+		application.InvokeAsync(func() { dispatchHotkey(ctl, id, toggleMottoFn, toggleCmdFn, toggleKnowledgeFn) })
 	}) {
 		// 键位被占用（例如 bugzia 桌面助手在运行）时降级：其余键照常生效
 		log.Printf("[hotkey] %s 注册失败（可能被 bugzia 或其他程序占用）: %v",
@@ -240,7 +257,8 @@ func initTray(app *application.App, svc *settingsui.Service, toggleCmdFn func())
 	_ = mk("回收站", func() { openTrash(app) })
 	_ = mk("记事簿", func() { openLogbook(app) })
 	_ = mk("语录", func() { toggleMotto(app, svc) })
-	_ = mk("cmd 窗口", func() { toggleCmdFn() }) // v4.8.0：与 alt+1 同一入口
+	_ = mk("知识卡片", func() { toggleKnowledge(app, svc) }) // v5.1.0：与 alt+9 同一入口
+	_ = mk("cmd 窗口", func() { toggleCmdFn() })             // v4.8.0：与 alt+1 同一入口
 	_ = mk("设置", func() { openSettings(app) })
 	menu.AddSeparator()
 	quitBtn := menu.Add("退出")
@@ -377,6 +395,72 @@ func createMottoWindow(app *application.App) {
 	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
 		mx, my := win.Position()
 		mottoPos.x, mottoPos.y, mottoPos.set = mx, my, true
+	})
+	win.Show()
+	win.Focus()
+}
+
+// ── 知识卡片面板（v5.1.0）────────────────────────────────────────
+
+// knowledgePos 知识卡片面板进程内位置记忆：WindowDidMove 更新，收起再召唤
+// 回同一位置；不跨重启持久化（同 mottoPos 模式）。
+var knowledgePos struct {
+	x, y int
+	set  bool
+}
+
+// toggleKnowledge 知识卡片面板召唤/收起（快捷键 alt+9 与托盘「知识卡片」
+// 同一入口）：窗口不存在 → 建窗（置顶，记忆位置或默认居中；首屏数据由前端
+// load 拉取）；隐藏 → 读列表后 Show+Focus 并推 knowledge:hydrate（重新读库，
+// 前端重洗牌）；可见 → Hide。读库走 goroutine（busy_timeout 最坏 2s，不能卡
+// 主线程），完成后 InvokeAsync 回主线程发事件。
+func toggleKnowledge(app *application.App, svc *settingsui.Service) {
+	win := lookupWindow(app, "knowledge")
+	if win == nil {
+		createKnowledgeWindow(app)
+		return
+	}
+	if win.IsVisible() {
+		win.Hide()
+		return
+	}
+	win.Show()
+	win.Focus()
+	go func() {
+		payload := svc.ListKnowledgeCards()
+		application.InvokeAsync(func() {
+			if w := lookupWindow(app, "knowledge"); w != nil {
+				w.EmitEvent("knowledge:hydrate", payload)
+			}
+		})
+	}()
+}
+
+// createKnowledgeWindow 建知识卡片面板窗口（便签风格：无边框透明圆角
+// 420x560 恒置顶）。首屏数据由前端页面 load 经 Service.ListKnowledgeCards
+// 拉取——建窗后立即 EmitEvent 会在 webview 就绪前丢失（同语录面板时序教训）；
+// 此后每次召唤由 toggleKnowledge 推 knowledge:hydrate（此时窗口早已就绪）。
+func createKnowledgeWindow(app *application.App) {
+	opts := application.WebviewWindowOptions{
+		Name:            "knowledge",
+		Title:           "bugzia-notes 知识卡片",
+		URL:             "/knowledge.html",
+		Width:           420,
+		Height:          560,
+		Frameless:       true,
+		BackgroundType:  application.BackgroundTypeTransparent,
+		DevToolsEnabled: true,
+		// 无记忆位置时不给 X/Y：默认 WindowCentered 主屏居中
+	}
+	if knowledgePos.set {
+		opts.X, opts.Y = knowledgePos.x, knowledgePos.y
+		opts.InitialPosition = application.WindowXY
+	}
+	win := app.Window.NewWithOptions(opts)
+	win.SetAlwaysOnTop(true)
+	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
+		mx, my := win.Position()
+		knowledgePos.x, knowledgePos.y, knowledgePos.set = mx, my, true
 	})
 	win.Show()
 	win.Focus()

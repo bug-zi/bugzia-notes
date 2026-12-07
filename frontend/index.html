@@ -42,6 +42,7 @@
   </div>
   <div class="row">
     <label>cmd 窗口 <input id="hk-cmd" placeholder="alt+1"></label>
+    <label>知识卡片 <input id="hk-knowledge" placeholder="alt+9"></label>
   </div>
   <div class="row">
     <button id="apply-hotkeys">应用快捷键</button>
@@ -56,6 +57,8 @@
     辅助便签 1~5：固定五槽位逐个召唤，未锁定时底色为槽位色，锁定后独立。
     语录面板：召唤/收起语录小面板，句子取自 bugzi_workspace 格言库沉淀区，
     面板内 a/d 或左右方向键切换、拖动挪位。
+    知识卡片：召唤/收起知识卡片面板，卡片取自 bugzi_workspace 万象库待学习区，
+    面板内「丢弃」「学会了」与 bugzi_workspace 中效果一致，a/d 或左右方向键切换、拖动挪位。
     cmd 窗口：召唤/隐藏一个 Windows Terminal 命令行窗口，再按一次最小化，
     命令行会话在隐藏期间原样保留。
     销毁当前：销毁最近新建或编辑的那张，带确认。
@@ -91,6 +94,17 @@
     <label>不透明度 <input id="motto-bg-a" type="number" step="0.05" min="0.05" max="1"></label>
   </div>
   <p class="hint">语录面板文字固定白色，建议选玫红同源深色系；面板开着时改动实时生效，关着时下次召唤生效。</p>
+
+  <h2>知识卡片样式（改动实时生效）</h2>
+  <div class="row">
+    <span class="swatches" id="knowledge-swatches"></span>
+    <span id="knowledge-style-msg" class="msg"></span>
+  </div>
+  <div class="row">
+    <label>背景色 <input id="knowledge-bg-color" type="color"></label>
+    <label>不透明度 <input id="knowledge-bg-a" type="number" step="0.05" min="0.05" max="1"></label>
+  </div>
+  <p class="hint">知识卡片文字固定白色，建议选玫红同源深色系；面板开着时改动实时生效，关着时下次召唤生效。</p>
 
   <h2>通用</h2>
   <div class="row">
