@@ -920,3 +920,71 @@ func TestSaveSettingsRoundTripKnowledge(t *testing.T) {
 		t.Fatalf("knowledge_style round-trip 应保持, 实际 %+v", got.KnowledgeStyle)
 	}
 }
+
+// settings：默认设置含 motto_area = alt+shift+0（v5.2.0）。
+func TestDefaultSettingsMottoArea(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.MottoArea; got != "alt+shift+0" {
+		t.Fatalf("默认 motto_area 应为 alt+shift+0, 实际 %q", got)
+	}
+}
+
+// settings：旧文件无 motto_area 键 → 补默认 alt+shift+0。
+func TestLoadSettingsMottoAreaDefaultOnLegacy(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.MottoArea; got != "alt+shift+0" {
+		t.Fatalf("旧文件缺 motto_area 键应补默认 alt+shift+0, 实际 %q", got)
+	}
+}
+
+// settings：motto_area 键存在但空串 = 用户主动禁用，不补默认。
+func TestLoadSettingsMottoAreaExplicitEmptyDisabled(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n","motto_area":""},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Settings().Hotkeys.MottoArea; got != "" {
+		t.Fatalf("显式空串 = 禁用应保持空, 实际 %q", got)
+	}
+}
+
+// settings：motto_area round-trip。
+func TestSaveSettingsRoundTripMottoArea(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.Hotkeys.MottoArea = "ctrl+alt+0"
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if got := s2.Settings().Hotkeys.MottoArea; got != "ctrl+alt+0" {
+		t.Fatalf("motto_area 应 round-trip, 实际 %q", got)
+	}
+}

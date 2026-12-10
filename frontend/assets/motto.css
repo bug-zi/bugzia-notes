@@ -68,8 +68,44 @@ body {
 
 .motto-hint {
   flex: 0 0 auto;
-  margin-top: 6px;
   text-align: right;
   font-size: 11px;
   opacity: 0.55;
+}
+
+/* 流转按钮行（v5.2.0）：左按钮组（入沉淀区/入正式区 + 入回收站）、右区名提示。
+   低饱和白系同面板风格，无 emoji 无彩亮色。 */
+.motto-foot {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.motto-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.motto-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-family: inherit;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.motto-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.motto-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

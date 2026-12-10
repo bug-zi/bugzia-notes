@@ -1,10 +1,13 @@
 package settingsui
 
 import (
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"bugzia-notes/internal/model"
+	"bugzia-notes/internal/quote"
 	"bugzia-notes/internal/store"
 	"bugzia-notes/internal/wm"
 )
@@ -175,5 +178,126 @@ func TestGetStylePanel(t *testing.T) {
 	// 不存在 → error
 	if _, err := svc.GetStylePanel("no-such-id"); err == nil || !strings.Contains(err.Error(), "不存在") {
 		t.Fatalf("缺失便签应报错: %v", err)
+	}
+}
+
+// mkMottoDB 临时建格言库（mottos 最小 schema），返回库文件路径。
+func mkMottoDB(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "bugzi.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE mottos (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		content TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'draft',
+		note_path TEXT, sort REAL NOT NULL DEFAULT 0, deleted_at TEXT,
+		created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE recycle_bin (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		source TEXT NOT NULL, item_id INTEGER NOT NULL,
+		payload TEXT NOT NULL, created_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// ListMottos("draft")：载荷形状带 id 且只收草稿区，载荷回带 area（v5.2.0）。
+func TestListMottosDraftPayload(t *testing.T) {
+	path := mkMottoDB(t)
+	db, _ := sql.Open("sqlite", path)
+	if _, err := db.Exec(`INSERT INTO mottos (content, source, status) VALUES ('草', '源', 'draft')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", path, "", "")
+	r := s.ListMottos("draft")
+	if r["error"] != "" {
+		t.Fatalf("error 应为空, 实际 %v", r["error"])
+	}
+	items, ok := r["items"].([]quote.Quote)
+	if !ok || len(items) != 1 || items[0].ID == 0 || items[0].Content != "草" {
+		t.Fatalf("draft 载荷应带 id 与内容, 实际 %+v", r["items"])
+	}
+	if r["area"] != "draft" {
+		t.Fatalf("载荷应回带 area, 实际 %v", r["area"])
+	}
+}
+
+// ListMottos 非法 area 视为 settled 兜底（前端不会传别的，防御）。
+func TestListMottosAreaFallback(t *testing.T) {
+	path := mkMottoDB(t)
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", path, "", "")
+	r := s.ListMottos("bogus")
+	if r["error"] != "" || r["area"] != "settled" {
+		t.Fatalf("非法 area 应回退 settled, 实际 %v / %v", r["error"], r["area"])
+	}
+}
+
+// SetMottoStatus：透传 quote.SetStatus（合法值走通、非法值报错）。
+func TestSetMottoStatus(t *testing.T) {
+	path := mkMottoDB(t)
+	db, _ := sql.Open("sqlite", path)
+	if _, err := db.Exec(`INSERT INTO mottos (content, source, status) VALUES ('草', '源', 'draft')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", path, "", "")
+	if err := s.SetMottoStatus(1, "settled"); err != nil {
+		t.Fatalf("合法流转不应报错: %v", err)
+	}
+	if err := s.SetMottoStatus(1, "draft"); err == nil {
+		t.Fatal("非法目标区应报错")
+	}
+}
+
+// DiscardMotto：透传 quote.Discard（软删 + recycle_bin 存档）。
+func TestDiscardMotto(t *testing.T) {
+	path := mkMottoDB(t)
+	db, _ := sql.Open("sqlite", path)
+	if _, err := db.Exec(`INSERT INTO mottos (content, source, status) VALUES ('草', '源', 'draft')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := NewService(st, nil, nil, nil, "", path, "", "")
+	if err := s.DiscardMotto(1); err != nil {
+		t.Fatalf("合法丢弃不应报错: %v", err)
+	}
+	db2, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	var n int
+	if err := db2.QueryRow(`SELECT COUNT(*) FROM recycle_bin WHERE item_id = 1`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("recycle_bin 应有 1 条存档, 实际 %d", n)
 	}
 }

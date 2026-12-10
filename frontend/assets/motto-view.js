@@ -1,6 +1,7 @@
-/* 语录面板逻辑：首屏经 Call.ByName 拉 Service.ListMottos，此后每次召唤收
+/* 语录面板逻辑：首屏经 Call.ByName 拉 Service.ListMottos，此后每次召唤/切区收
    motto:hydrate 重新洗牌随机起头；a/d、←/→ 在洗牌序列内循环翻页（纯前端，
-   零 Go 往返）。错误/空文案由 apply 写入。 */
+   零 Go 往返）。错误/空文案由 apply 写入。v5.2.0 起支持草稿区/沉淀区双区
+   视图（hydrate 载荷 area 为准）与流转按钮（入沉淀区/入正式区）。 */
 
 import * as wails from "/wails/runtime.js";
 
@@ -9,10 +10,14 @@ const NS = "bugzia-notes/internal/settingsui.Service.";
 const quoteEl = document.getElementById("quote");
 const sourceEl = document.getElementById("source");
 const hintEl = document.getElementById("hint");
+const btnMove = document.getElementById("btn-move");
+const btnRecycle = document.getElementById("btn-recycle");
 const rootEl = document.getElementById("root");
 
 let items = []; // 洗牌后的展示序列
 let idx = 0;
+let area = "settled"; // 当前区（以 hydrate 载荷 area 为准）
+let busy = false;     // 流转写库防连点
 
 function shuffle(arr) {
   const a = arr.slice();
@@ -28,24 +33,32 @@ function render() {
   const q = items[idx];
   quoteEl.textContent = q.content;
   sourceEl.textContent = q.source ? "——" + q.source : "";
-  hintEl.textContent = items.length > 1 ? "a / d 切换" : "";
+  hintEl.textContent = (area === "draft" ? "草稿区" : "沉淀区") + (items.length > 1 ? " · a / d 切换" : "");
 }
 
 function apply(data) {
+  area = data.area === "draft" ? "draft" : "settled";
+  btnMove.textContent = area === "draft" ? "入沉淀区" : "入正式区";
   if (data.error) {
     items = [];
     quoteEl.textContent = data.error;
     sourceEl.textContent = "";
     hintEl.textContent = "";
+    btnMove.hidden = true;
+    btnRecycle.hidden = true;
     return;
   }
   if (!Array.isArray(data.items) || data.items.length === 0) {
     items = [];
-    quoteEl.textContent = "沉淀区还没有句子";
+    quoteEl.textContent = area === "draft" ? "草稿区已空" : "沉淀区已空";
     sourceEl.textContent = "";
-    hintEl.textContent = "";
+    hintEl.textContent = area === "draft" ? "草稿区" : "沉淀区";
+    btnMove.hidden = true;
+    btnRecycle.hidden = true;
     return;
   }
+  btnMove.hidden = false;
+  btnRecycle.hidden = false;
   items = shuffle(data.items);
   idx = Math.floor(Math.random() * items.length);
   render();
@@ -53,15 +66,66 @@ function apply(data) {
 
 async function load() {
   try {
-    apply(await wails.Call.ByName(NS + "ListMottos"));
+    apply(await wails.Call.ByName(NS + "ListMottos", "settled"));
   } catch (err) {
     apply({ items: [], error: "格言库读取失败" });
   }
+  wails.Events.Emit("motto:ready", {}); // 建窗入口是 alt+shift+0 时 main 据此补推 draft
 }
 
 wails.Events.On("motto:hydrate", (ev) => {
   const data = ev && ev.data;
   if (data) apply(data);
+});
+
+/* 流转/丢弃（v5.2.0）：草稿区「入沉淀区」/ 沉淀区「入正式区」/ 两区「入回收站」。
+   写库成功本地弹出当前句滑下一句（同知识卡片）；失败 hint 位置临时提示 3s 恢复。 */
+let hintTimer = null;
+function flashHint(msg) {
+  clearTimeout(hintTimer);
+  hintEl.textContent = msg;
+  hintTimer = setTimeout(() => {
+    render(); // 恢复区名提示原文
+  }, 3000);
+}
+
+function showEmptyArea() {
+  quoteEl.textContent = area === "draft" ? "草稿区已空" : "沉淀区已空";
+  sourceEl.textContent = "";
+  hintEl.textContent = area === "draft" ? "草稿区" : "沉淀区";
+  btnMove.hidden = true;
+  btnRecycle.hidden = true;
+}
+
+async function handleWrite(callName, args) {
+  if (busy || items.length === 0) return;
+  busy = true;
+  btnMove.disabled = true;
+  btnRecycle.disabled = true;
+  try {
+    await wails.Call.ByName(NS + callName, ...args);
+    items.splice(idx, 1);
+    if (items.length === 0) {
+      showEmptyArea();
+    } else {
+      if (idx >= items.length) idx = 0;
+      render();
+    }
+  } catch (err) {
+    flashHint("操作失败：" + err);
+  }
+  busy = false;
+  btnMove.disabled = false;
+  btnRecycle.disabled = false;
+}
+
+btnMove.addEventListener("click", () => {
+  if (items.length === 0) return;
+  handleWrite("SetMottoStatus", [items[idx].id, area === "draft" ? "settled" : "formal"]);
+});
+btnRecycle.addEventListener("click", () => {
+  if (items.length === 0) return;
+  handleWrite("DiscardMotto", [items[idx].id]);
 });
 
 /* 面板样式（v4.6.0）：建窗首屏拉一次 GetSettings 设初值；此后设置窗口

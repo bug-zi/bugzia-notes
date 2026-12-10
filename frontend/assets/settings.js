@@ -15,6 +15,7 @@ const hk = {
   toggle: $("hk-toggle"), main: $("hk-main"), destroy: $("hk-destroy"),
   aux1: $("hk-aux1"), aux2: $("hk-aux2"), aux3: $("hk-aux3"),
   aux4: $("hk-aux4"), aux5: $("hk-aux5"), motto: $("hk-motto"),
+  mottoArea: $("hk-motto-area"),
   cmd: $("hk-cmd"), knowledge: $("hk-knowledge"),
 };
 let applying = false;
@@ -134,6 +135,7 @@ $("apply-hotkeys").addEventListener("click", async () => {
       aux3: hk.aux3.value.trim(), aux4: hk.aux4.value.trim(),
       aux5: hk.aux5.value.trim(),
       motto: hk.motto.value.trim(),
+      motto_area: hk.mottoArea.value.trim(),
       cmd: hk.cmd.value.trim(),
       knowledge: hk.knowledge.value.trim(),
     });
@@ -342,6 +344,7 @@ async function init() {
     hk.aux4.value = s.hotkeys?.aux4 ?? "alt+5";
     hk.aux5.value = s.hotkeys?.aux5 ?? "alt+6";
     hk.motto.value = s.hotkeys?.motto ?? "alt+0";
+    hk.mottoArea.value = s.hotkeys?.motto_area ?? "alt+shift+0";
     hk.cmd.value = s.hotkeys?.cmd ?? "alt+1";
     hk.knowledge.value = s.hotkeys?.knowledge ?? "alt+9";
     $("cmd-workdir").value = s.cmd_workdir ?? "";

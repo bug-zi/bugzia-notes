@@ -20,7 +20,7 @@ import (
 )
 
 // Version 应用版本（设置窗口展示）。
-const Version = "v5.1.0"
+const Version = "v5.2.0"
 
 // Service 暴露给前端的服务（Wails 绑定）。
 type Service struct {
@@ -54,19 +54,38 @@ func (s *Service) Version() string { return Version }
 // ListRecycle 回收站条目快照（新到旧），回收站窗口经 Call.ByName 调用。
 func (s *Service) ListRecycle() []model.RecycleEntry { return s.st.RecycleEntries() }
 
-// ListMottos 语录面板数据（沉淀区句子全量，前端首屏 load 经 Call.ByName
-// 拉取；此后每次召唤由 main 推 motto:hydrate 重新洗牌）。error 非空时前端
-// 显示错误文案，不再重试（下次召唤自然重读）。
-func (s *Service) ListMottos() map[string]any {
-	items, err := quote.List(s.mottoPath)
+// ListMottos 语录面板数据（v5.2.0 起按区读取：area = "draft"|"settled"，
+// 其他值回退 settled 兜底；载荷回带 area 供前端定位。前端首屏 load 经
+// Call.ByName 拉取；此后每次召唤/切区由 main 推 motto:hydrate 重新洗牌）。
+// error 非空时前端显示错误文案，不再重试（下次召唤自然重读）。
+func (s *Service) ListMottos(area string) map[string]any {
+	if area != "draft" && area != "settled" {
+		area = "settled"
+	}
+	items, err := quote.List(s.mottoPath, area)
 	if err != nil {
 		log.Println("[motto] 读取失败:", err)
 		if errors.Is(err, quote.ErrNotFound) {
-			return map[string]any{"items": []any{}, "error": "未找到格言库"}
+			return map[string]any{"items": []any{}, "error": "未找到格言库", "area": area}
 		}
-		return map[string]any{"items": []any{}, "error": "格言库读取失败"}
+		return map[string]any{"items": []any{}, "error": "格言库读取失败", "area": area}
 	}
-	return map[string]any{"items": items, "error": ""}
+	if items == nil {
+		items = []quote.Quote{}
+	}
+	return map[string]any{"items": items, "error": "", "area": area}
+}
+
+// SetMottoStatus 流转句子（面板「入沉淀区/入正式区」按钮，v5.2.0）：薄封装
+// 转发 quote.SetStatus（白名单与 workspace 同款动作守卫在 quote 层）。
+func (s *Service) SetMottoStatus(id int, status string) error {
+	return quote.SetStatus(s.mottoPath, id, status)
+}
+
+// DiscardMotto 丢弃进 bugzi_workspace 回收站（面板「入回收站」按钮，v5.2.0
+// 增量）：薄封装转发 quote.Discard（workspace discard 同款动作守卫在 quote 层）。
+func (s *Service) DiscardMotto(id int) error {
+	return quote.Discard(s.mottoPath, id)
 }
 
 // ListKnowledgeCards 知识卡片面板数据（待学习区元数据全量，id 降序原始序；

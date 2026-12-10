@@ -110,6 +110,16 @@ export function DiscardKnowledge(id) {
 }
 
 /**
+ * DiscardMotto 丢弃进 bugzi_workspace 回收站（面板「入回收站」按钮，v5.2.0
+ * 增量）：薄封装转发 quote.Discard（workspace discard 同款动作守卫在 quote 层）。
+ * @param {number} id
+ * @returns {$CancellablePromise<void>}
+ */
+export function DiscardMotto(id) {
+    return $Call.ByID(918498629, id);
+}
+
+/**
  * GetAutoStart 读开机自启动状态（注册表 Run 键为事实来源）。
  * 读失败按未启用处理并记日志（开关仍可写，写入成功即恢复一致）。
  * @returns {$CancellablePromise<boolean>}
@@ -175,13 +185,15 @@ export function ListKnowledgeCards() {
 }
 
 /**
- * ListMottos 语录面板数据（沉淀区句子全量，前端首屏 load 经 Call.ByName
- * 拉取；此后每次召唤由 main 推 motto:hydrate 重新洗牌）。error 非空时前端
- * 显示错误文案，不再重试（下次召唤自然重读）。
+ * ListMottos 语录面板数据（v5.2.0 起按区读取：area = "draft"|"settled"，
+ * 其他值回退 settled 兜底；载荷回带 area 供前端定位。前端首屏 load 经
+ * Call.ByName 拉取；此后每次召唤/切区由 main 推 motto:hydrate 重新洗牌）。
+ * error 非空时前端显示错误文案，不再重试（下次召唤自然重读）。
+ * @param {string} area
  * @returns {$CancellablePromise<{ [_ in string]?: any }>}
  */
-export function ListMottos() {
-    return $Call.ByID(3308037760).then(/** @type {($result: any) => any} */(($result) => {
+export function ListMottos(area) {
+    return $Call.ByID(3308037760, area).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
 }
@@ -303,6 +315,17 @@ export function SetEmitMottoStyle(fn) {
  */
 export function SetMDRender(id, on) {
     return $Call.ByID(943477043, id, on);
+}
+
+/**
+ * SetMottoStatus 流转句子（面板「入沉淀区/入正式区」按钮，v5.2.0）：薄封装
+ * 转发 quote.SetStatus（白名单与 workspace 同款动作守卫在 quote 层）。
+ * @param {number} id
+ * @param {string} status
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetMottoStatus(id, status) {
+    return $Call.ByID(3314763337, id, status);
 }
 
 /**

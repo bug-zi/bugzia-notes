@@ -24,6 +24,7 @@ const (
 
 // 键位 id 约定：1=便签集合切换 2=新建便签 3=销毁当前 4~8=辅助便签 1~5
 // 9=语录面板（v4.4.0）10=cmd 窗口（v4.8.0）11=知识卡片（v5.1.0）
+// 12=语录区切换（v5.2.0）
 //（2026-11-18 槽位模型；1 号键 2.0.1 起收窄为主便签切换，v2.2.0 起恢复
 // 集合切换但范围收窄为主便签 + 自由便签，辅助便签仍由各自键管理。2 号键
 // v2.1.0 起回归「新建便签」：新建自由便签，有隐藏自由便签先召唤最近一张）。
@@ -39,6 +40,7 @@ const (
 	IDMotto     = 9  // 语录面板（v4.4.0）
 	IDCmd       = 10 // cmd 窗口（v4.8.0）
 	IDKnowledge = 11 // 知识卡片（v5.1.0）
+	IDMottoArea = 12 // 语录区切换（v5.2.0）
 )
 
 // Label 键位 id 的可读名（冲突报告用）。
@@ -66,6 +68,8 @@ func Label(id int) string {
 		return "cmd 窗口"
 	case IDKnowledge:
 		return "知识卡片"
+	case IDMottoArea:
+		return "语录区切换"
 	}
 	return fmt.Sprintf("#%d", id)
 }
@@ -141,9 +145,9 @@ func vkToName(vk uint32) string {
 	return strconv.FormatUint(uint64(vk), 10)
 }
 
-// ParseAll 解析十一条键位并查重（设置界面保存前调用）。
+// ParseAll 解析十二条键位并查重（设置界面保存前调用）。
 // 返回 id->Combo：IDToggle / IDMain / IDKill / IDAux1~IDAux5 / IDMotto / IDCmd
-// / IDKnowledge。留空 = 禁用该快捷键。
+// / IDKnowledge / IDMottoArea。留空 = 禁用该快捷键。
 func ParseAll(h model.HotkeySettings) (map[int]Combo, error) {
 	type item struct {
 		id int
@@ -156,6 +160,7 @@ func ParseAll(h model.HotkeySettings) (map[int]Combo, error) {
 		{IDMotto, h.Motto},
 		{IDCmd, h.Cmd},
 		{IDKnowledge, h.Knowledge},
+		{IDMottoArea, h.MottoArea},
 	}
 	out := make(map[int]Combo, len(items))
 	seen := map[string]int{}

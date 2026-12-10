@@ -47,12 +47,12 @@ func TestFormatComboRoundTrip(t *testing.T) {
 func TestParseAllDefaultKeys(t *testing.T) {
 	binds, err := ParseAll(model.DefaultSettings().Hotkeys)
 	if err != nil {
-		t.Fatalf("默认十一键应解析成功: %v", err)
+		t.Fatalf("默认十二键应解析成功: %v", err)
 	}
-	if len(binds) != 11 {
-		t.Fatalf("应注册 11 键: %d", len(binds))
+	if len(binds) != 12 {
+		t.Fatalf("应注册 12 键: %d", len(binds))
 	}
-	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto, IDCmd, IDKnowledge} {
+	for _, id := range []int{IDToggle, IDMain, IDKill, IDAux1, IDAux2, IDAux3, IDAux4, IDAux5, IDMotto, IDCmd, IDKnowledge, IDMottoArea} {
 		if _, ok := binds[id]; !ok {
 			t.Fatalf("id %d 缺失", id)
 		}
@@ -69,7 +69,7 @@ func TestParseAllDetectsDuplicateAcrossAux(t *testing.T) {
 
 func TestParseAllEmptyMeansDisabled(t *testing.T) {
 	h := model.DefaultSettings().Hotkeys
-	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto, h.Cmd, h.Knowledge = "", "", "", "", "", "", "", "", ""
+	h.Main, h.Aux1, h.Aux2, h.Aux3, h.Aux4, h.Aux5, h.Motto, h.Cmd, h.Knowledge, h.MottoArea = "", "", "", "", "", "", "", "", "", ""
 	binds, err := ParseAll(h)
 	if err != nil || len(binds) != 2 {
 		t.Fatalf("留空应等于禁用（不注册）: %v %v", binds, err)
@@ -212,5 +212,47 @@ func TestParseAllKnowledgeEmptyDisabled(t *testing.T) {
 func TestLabelKnowledge(t *testing.T) {
 	if got := Label(IDKnowledge); got != "知识卡片" {
 		t.Fatalf("Label(IDKnowledge) 应为 知识卡片, 实际 %q", got)
+	}
+}
+
+// 十二号键默认解析：motto_area = alt+shift+0（MOD_ALT|MOD_SHIFT + VK_0）。
+func TestParseAllMottoAreaKey(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n", MottoArea: "alt+shift+0"}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := binds[IDMottoArea]
+	if !ok {
+		t.Fatal("motto_area 键未解析")
+	}
+	if c.VK != 0x30 || c.Mod != modAlt|modShift {
+		t.Fatalf("alt+shift+0 应为 MOD_ALT|MOD_SHIFT+VK_0, 实际 mod=%#x vk=%#x", c.Mod, c.VK)
+	}
+}
+
+// motto_area 跨键查重（与同组合的既有键冲突报错）。
+func TestParseAllMottoAreaDuplicate(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n", MottoArea: "alt+n"}
+	if _, err := ParseAll(hs); err == nil {
+		t.Fatal("motto_area 与 toggle 键位重复应报错")
+	}
+}
+
+// motto_area 留空 = 禁用，不进 binds。
+func TestParseAllMottoAreaEmptyDisabled(t *testing.T) {
+	hs := model.HotkeySettings{Toggle: "alt+n"}
+	binds, err := ParseAll(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := binds[IDMottoArea]; ok {
+		t.Fatal("motto_area 留空应禁用")
+	}
+}
+
+func TestLabelMottoArea(t *testing.T) {
+	if got := Label(IDMottoArea); got != "语录区切换" {
+		t.Fatalf("Label(IDMottoArea) 应为 语录区切换, 实际 %q", got)
 	}
 }

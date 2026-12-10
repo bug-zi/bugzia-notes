@@ -63,7 +63,7 @@ export class DoneEntry {
 }
 
 /**
- * HotkeySettings 十一条全局快捷键的键位描述（"alt+n" 形式）。
+ * HotkeySettings 十二条全局快捷键的键位描述（"alt+n" 形式）。
  * Create 为 v1 遗留字段：settings.json v1→v2 升级时继承给 Main，此后不再读写。
  */
 export class HotkeySettings {
@@ -163,6 +163,14 @@ export class HotkeySettings {
              * @type {string}
              */
             this["knowledge"] = "";
+        }
+        if (!("motto_area" in $$source)) {
+            /**
+             * 语录区切换（v5.2.0；旧文件缺键由 store 补默认）
+             * @member
+             * @type {string}
+             */
+            this["motto_area"] = "";
         }
 
         Object.assign(this, $$source);

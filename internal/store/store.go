@@ -334,6 +334,12 @@ func (s *Store) loadSettings() model.Settings {
 	if settingsKnowledgeStyleMissing(data) {
 		f.KnowledgeStyle = def.KnowledgeStyle
 	}
+	// v5.2.0：语录区切换上线前的旧文件无 hotkeys.motto_area 键 → 补默认
+	// alt+shift+0；键存在（含空串 = 用户禁用）→ 完全信任文件值。
+	// 同 hotkeys.motto 缺键探测先例。
+	if settingsMottoAreaMissing(data) {
+		f.Hotkeys.MottoArea = def.Hotkeys.MottoArea
+	}
 	// v4.8.0：辅助键位后移——旧默认整组 alt+1~alt+5 → alt+2~alt+6（alt+1 让位
 	// cmd 键）；任一自定义则整组不动。幂等：后移结果不含旧默认，不会二次迁移。
 	// 内存值迁移，随下次设置落盘自然持久化。
@@ -434,6 +440,26 @@ func settingsKnowledgeStyleMissing(data []byte) bool {
 		return true
 	}
 	_, ok := top["knowledge_style"]
+	return !ok
+}
+
+// settingsMottoAreaMissing 判断 settings.json 原文是否没有 hotkeys.motto_area 键
+//（v5.2.0 之前的文件）。任一层解析失败视为缺键（调用点上游已对整体损坏
+// 回退默认，此处结果无影响）。模式同 settingsKnowledgeMissing。
+func settingsMottoAreaMissing(data []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return true
+	}
+	raw, ok := top["hotkeys"]
+	if !ok {
+		return true
+	}
+	var hk map[string]json.RawMessage
+	if json.Unmarshal(raw, &hk) != nil {
+		return true
+	}
+	_, ok = hk["motto_area"]
 	return !ok
 }
 
