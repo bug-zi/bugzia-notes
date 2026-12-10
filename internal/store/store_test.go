@@ -988,3 +988,48 @@ func TestSaveSettingsRoundTripMottoArea(t *testing.T) {
 		t.Fatalf("motto_area 应 round-trip, 实际 %q", got)
 	}
 }
+
+// settings：motto_panel/knowledge_panel round-trip（v5.3.0 面板几何持久化）。
+func TestSaveSettingsRoundTripPanelGeom(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := s.Settings()
+	cur.MottoPanel = model.PanelGeom{X: 120, Y: 80, W: 400, H: 300}
+	cur.KnowledgePanel = model.PanelGeom{X: -40, Y: -20, W: 500, H: 600}
+	if err := s.SaveSettingsNow(cur); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	got := s2.Settings()
+	if got.MottoPanel != (model.PanelGeom{X: 120, Y: 80, W: 400, H: 300}) {
+		t.Fatalf("motto_panel round-trip 应保持, 实际 %+v", got.MottoPanel)
+	}
+	if got.KnowledgePanel != (model.PanelGeom{X: -40, Y: -20, W: 500, H: 600}) {
+		t.Fatalf("knowledge_panel round-trip 应保持, 实际 %+v", got.KnowledgePanel)
+	}
+}
+
+// settings：旧文件无 panel 几何键 → 读零值（W==0 = 未记录，建窗走默认，零迁移）。
+func TestLoadSettingsPanelGeomLegacyZero(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":2,"note":{},"hotkeys":{"toggle":"alt+n"},"aux_colors":[null,null,null,null,null]}`
+	if err := os.WriteFile(filepath.Join(dir, settingsFileName), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got := s.Settings()
+	if got.MottoPanel != (model.PanelGeom{}) || got.KnowledgePanel != (model.PanelGeom{}) {
+		t.Fatalf("旧文件应读零值（未记录）, 实际 %+v / %+v", got.MottoPanel, got.KnowledgePanel)
+	}
+}

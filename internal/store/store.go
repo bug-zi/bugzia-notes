@@ -40,6 +40,8 @@ type settingsFile struct {
 	TodoCategories []string             `json:"todo_categories"`
 	MottoStyle     model.MottoStyle     `json:"motto_style"`
 	KnowledgeStyle model.KnowledgeStyle `json:"knowledge_style"`
+	MottoPanel     model.PanelGeom      `json:"motto_panel"`
+	KnowledgePanel model.PanelGeom      `json:"knowledge_panel"`
 	CmdWorkDir     string               `json:"cmd_workdir"`
 }
 
@@ -356,6 +358,8 @@ func (s *Store) loadSettings() model.Settings {
 		TodoCategories: cats,
 		MottoStyle:     normalizeMottoStyle(f.MottoStyle, def.MottoStyle),
 		KnowledgeStyle: normalizeKnowledgeStyle(f.KnowledgeStyle, def.KnowledgeStyle),
+		MottoPanel:     f.MottoPanel,
+		KnowledgePanel: f.KnowledgePanel,
 		CmdWorkDir:     f.CmdWorkDir,
 	}
 }
@@ -537,7 +541,7 @@ func (s *Store) SetSettings(v model.Settings) {
 // SaveSettingsNow 更新内存态并立即落盘。
 func (s *Store) SaveSettingsNow(v model.Settings) error {
 	s.SetSettings(v)
-	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle, KnowledgeStyle: v.KnowledgeStyle, CmdWorkDir: v.CmdWorkDir}
+	f := settingsFile{Version: 2, Note: v.Note, Hotkeys: v.Hotkeys, AuxColors: v.AuxColors, TodoCategories: v.TodoCategories, MottoStyle: v.MottoStyle, KnowledgeStyle: v.KnowledgeStyle, MottoPanel: v.MottoPanel, KnowledgePanel: v.KnowledgePanel, CmdWorkDir: v.CmdWorkDir}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

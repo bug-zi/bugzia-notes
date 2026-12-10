@@ -192,6 +192,8 @@ type Settings struct {
 	TodoCategories []string       `json:"todo_categories"` // 主便签待办分类（v4.0.0）
 	MottoStyle     MottoStyle     `json:"motto_style"`     // 语录面板样式（v4.6.0）
 	KnowledgeStyle KnowledgeStyle `json:"knowledge_style"` // 知识卡片样式（v5.1.0）
+	MottoPanel     PanelGeom      `json:"motto_panel"`     // 语录面板几何（v5.3.0，W==0 未记录）
+	KnowledgePanel PanelGeom      `json:"knowledge_panel"` // 知识卡片面板几何（v5.3.0）
 	CmdWorkDir     string         `json:"cmd_workdir"`     // cmd 窗口起始目录（v4.8.0，空=exe 同目录）
 }
 
@@ -251,6 +253,15 @@ type KnowledgeStyle struct {
 // DefaultKnowledgeStyle 默认知识卡片样式（与语录面板默认一致：玫红 0.9）。
 func DefaultKnowledgeStyle() KnowledgeStyle {
 	return KnowledgeStyle{BgR: 201, BgG: 88, BgB: 119, BgAlpha: 0.9}
+}
+
+// PanelGeom 面板窗口几何持久化（v5.3.0，语录/知识卡片共用形状）。W==0 =
+// 未记录（旧文件缺键零值 → 建窗走默认尺寸+主屏居中，升级视觉零变化零迁移）。
+type PanelGeom struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
 }
 
 // NewRecord 新建一张便签记录（x/y 哨兵 -1，走装箱定位）。

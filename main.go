@@ -115,9 +115,9 @@ func main() {
 			}
 		})
 	})
-	toggleMottoFn = func() { toggleMotto(app, svc) }
-	toggleMottoAreaFn = func() { toggleMottoArea(app, svc) }
-	toggleKnowledgeFn = func() { toggleKnowledge(app, svc) }
+	toggleMottoFn = func() { toggleMotto(app, svc, st) }
+	toggleMottoAreaFn = func() { toggleMottoArea(app, svc, st) }
+	toggleKnowledgeFn = func() { toggleKnowledge(app, svc, st) }
 
 	// 首次运行（本应用尚无 settings.json）自动迁移 bugzia 配置
 	//（便签样式默认 + 便签三键；summon 属输入条不迁移）
@@ -130,7 +130,7 @@ func main() {
 		}
 	}
 
-	initTray(app, svc, toggleCmdFn)
+	initTray(app, svc, st, toggleCmdFn)
 	wireNoteEvents(app, ctl, svc, picDir)
 
 	// 自启动条目自愈：exe 被挪动后把 Run 值整串重写为当前路径
@@ -251,7 +251,7 @@ func rebindHotkeys(mgr *hotkey.Manager, hs model.HotkeySettings, ctl *wm.Control
 	}
 }
 
-func initTray(app *application.App, svc *settingsui.Service, toggleCmdFn func()) {
+func initTray(app *application.App, svc *settingsui.Service, st *store.Store, toggleCmdFn func()) {
 	tray := app.SystemTray.New()
 	menu := application.NewMenu()
 	mk := func(label string, fn func()) *application.MenuItem {
@@ -263,8 +263,8 @@ func initTray(app *application.App, svc *settingsui.Service, toggleCmdFn func())
 	}
 	_ = mk("回收站", func() { openTrash(app) })
 	_ = mk("记事簿", func() { openLogbook(app) })
-	_ = mk("语录", func() { toggleMotto(app, svc) })
-	_ = mk("知识卡片", func() { toggleKnowledge(app, svc) }) // v5.1.0：与 alt+9 同一入口
+	_ = mk("语录", func() { toggleMotto(app, svc, st) })
+	_ = mk("知识卡片", func() { toggleKnowledge(app, svc, st) }) // v5.1.0：与 alt+9 同一入口
 	_ = mk("cmd 窗口", func() { toggleCmdFn() })             // v4.8.0：与 alt+1 同一入口
 	_ = mk("设置", func() { openSettings(app) })
 	menu.AddSeparator()
@@ -343,11 +343,68 @@ func openLogbook(app *application.App) {
 
 // ── 语录面板（v4.4.0）────────────────────────────────────────────
 
-// mottoPos 语录面板进程内位置记忆：WindowDidMove 更新，收起再召唤回同一
-// 位置；不跨重启持久化。
-var mottoPos struct {
-	x, y int
-	set  bool
+// panelGeomTracker 面板几何捕获与持久化（v5.3.0）：WindowDidMove/WindowDidResize
+// 更新内存，800ms 无新变化才写 settings.json（拖动过程不刷盘）。读改写
+// SaveSettingsNow 与设置窗口并发为最后写者胜，同 ApplyMottoStyle 模式。
+// 语录/知识卡片各一份实例，apply 落到各自 Settings 字段。
+type panelGeomTracker struct {
+	mu        sync.Mutex
+	x, y, w, h int
+	timer     *time.Timer
+	st        *store.Store
+	apply     func(s *model.Settings, g model.PanelGeom)
+}
+
+func newPanelGeomTracker(st *store.Store, apply func(s *model.Settings, g model.PanelGeom)) *panelGeomTracker {
+	return &panelGeomTracker{st: st, apply: apply}
+}
+
+// track 更新内存几何并重置 800ms 防抖；到时读改写落盘。
+func (t *panelGeomTracker) track(x, y, w, h int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.x, t.y, t.w, t.h = x, y, w, h
+	if t.timer != nil {
+		t.timer.Stop()
+	}
+	t.timer = time.AfterFunc(800*time.Millisecond, func() {
+		t.mu.Lock()
+		g := model.PanelGeom{X: t.x, Y: t.y, W: t.w, H: t.h}
+		t.mu.Unlock()
+		cur := t.st.Settings()
+		t.apply(&cur, g)
+		_ = t.st.SaveSettingsNow(cur)
+	})
+}
+
+// clampPanelDim 面板尺寸 clamp（手编 settings.json 脏值兜底）：非正值回退
+// def，[200, 4000] 之外裁到界内。
+func clampPanelDim(v, def int) int {
+	if v <= 0 {
+		return def
+	}
+	if v < 200 {
+		return 200
+	}
+	if v > 4000 {
+		return 4000
+	}
+	return v
+}
+
+// panelRestoreGeom 读持久化几何并 clamp + 屏外守卫（v5.0.1 同款判据）：
+// W==0 未记录 或 恢复矩形完全屏外（换分辨率/拔显示器）→ 回退零值（建窗
+// 走默认尺寸+主屏居中）。只影响恢复值不改写库，用户下次调好自然覆盖。
+func panelRestoreGeom(g model.PanelGeom, defW, defH int) model.PanelGeom {
+	if g.W <= 0 {
+		return model.PanelGeom{}
+	}
+	w, h := clampPanelDim(g.W, defW), clampPanelDim(g.H, defH)
+	vx, vy, vw, vh, ok := winutil.VirtualScreenRect()
+	if winutil.RectFullyOffscreen(g.X, g.Y, w, h, vx, vy, vw, vh, ok) {
+		return model.PanelGeom{}
+	}
+	return model.PanelGeom{X: g.X, Y: g.Y, W: w, H: h}
 }
 
 // mottoArea 语录面板当前显示区（v5.2.0）：main 侧权威，进程内不落盘。
@@ -372,11 +429,11 @@ func hydrateMotto(app *application.App, svc *settingsui.Service, area string) {
 // 窗口不存在 → 建窗（置顶，记忆位置或默认居中；首屏数据由前端 load 拉取）
 // 并重置区为 settled；隐藏 → Show+Focus 后按区读库推 motto:hydrate（重新
 // 洗牌）；可见 → Hide。读库走 goroutine（hydrateMotto 内部处理，不卡主线程）。
-func toggleMotto(app *application.App, svc *settingsui.Service) {
+func toggleMotto(app *application.App, svc *settingsui.Service, st *store.Store) {
 	win := lookupWindow(app, "motto")
 	if win == nil {
 		mottoArea = "settled"
-		createMottoWindow(app)
+		createMottoWindow(app, st)
 		return
 	}
 	if win.IsVisible() {
@@ -392,7 +449,7 @@ func toggleMotto(app *application.App, svc *settingsui.Service) {
 // toggleMottoArea 语录区切换（快捷键 alt+shift+0，v5.2.0）：窗口不存在或
 // 隐藏 → 召唤并显示草稿区（语义固定，无记忆状态）；可见 → 翻转到另一区
 //（重新拉库洗牌随机起头）。收起仍归 alt+0。
-func toggleMottoArea(app *application.App, svc *settingsui.Service) {
+func toggleMottoArea(app *application.App, svc *settingsui.Service, st *store.Store) {
 	win := lookupWindow(app, "motto")
 	if win != nil && win.IsVisible() {
 		if mottoArea == "draft" {
@@ -405,7 +462,7 @@ func toggleMottoArea(app *application.App, svc *settingsui.Service) {
 	}
 	mottoArea = "draft"
 	if win == nil {
-		createMottoWindow(app) // 首屏前端 load 拉 settled，ready 握手补推 draft
+		createMottoWindow(app, st) // 首屏前端 load 拉 settled，ready 握手补推 draft
 		return
 	}
 	win.Show()
@@ -413,55 +470,55 @@ func toggleMottoArea(app *application.App, svc *settingsui.Service) {
 	hydrateMotto(app, svc, "draft")
 }
 
-// createMottoWindow 建语录面板窗口（便签风格：无边框透明玫红圆角 360x260
-// ——v5.2.0 加高容纳流转按钮行）。首屏数据由前端页面 load 经
+// createMottoWindow 建语录面板窗口（便签风格：无边框透明玫红圆角，默认
+// 360x260——v5.2.0 加高容纳流转按钮行；v5.3.0 起尺寸+位置读 settings.json
+// 持久化几何，拖动/缩放经 tracker 防抖回写）。首屏数据由前端页面 load 经
 // Service.ListMottos 拉取——建窗后立即 EmitEvent 会在 webview 就绪前丢失
 //（同便签 hydrate 时序教训）；此后每次召唤由 toggleMotto 推 motto:hydrate
 //（此时窗口早已就绪）。
-func createMottoWindow(app *application.App) {
+func createMottoWindow(app *application.App, st *store.Store) {
+	const defW, defH = 360, 260
 	opts := application.WebviewWindowOptions{
 		Name:            "motto",
 		Title:           "bugzia-notes 语录",
 		URL:             "/motto.html",
-		Width:           360,
-		Height:          260,
+		Width:           defW,
+		Height:          defH,
 		Frameless:       true,
 		BackgroundType:  application.BackgroundTypeTransparent,
 		DevToolsEnabled: true,
-		// 无记忆位置时不给 X/Y：默认 WindowCentered 主屏居中
+		// 无持久化几何时不给 X/Y：默认 WindowCentered 主屏居中
 	}
-	if mottoPos.set {
-		opts.X, opts.Y = mottoPos.x, mottoPos.y
+	if g := panelRestoreGeom(st.Settings().MottoPanel, defW, defH); g.W > 0 {
+		opts.Width, opts.Height = g.W, g.H
+		opts.X, opts.Y = g.X, g.Y
 		opts.InitialPosition = application.WindowXY
 	}
 	win := app.Window.NewWithOptions(opts)
 	win.SetAlwaysOnTop(true)
-	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
-		mx, my := win.Position()
-		mottoPos.x, mottoPos.y, mottoPos.set = mx, my, true
-	})
+	mottoTrack := newPanelGeomTracker(st, func(s *model.Settings, g model.PanelGeom) { s.MottoPanel = g })
+	trackWin := func(*application.WindowEvent) {
+		x, y := win.Position()
+		w, h := win.Size()
+		mottoTrack.track(x, y, w, h)
+	}
+	win.OnWindowEvent(events.Common.WindowDidMove, trackWin)
+	win.OnWindowEvent(events.Common.WindowDidResize, trackWin)
 	win.Show()
 	win.Focus()
 }
 
 // ── 知识卡片面板（v5.1.0）────────────────────────────────────────
 
-// knowledgePos 知识卡片面板进程内位置记忆：WindowDidMove 更新，收起再召唤
-// 回同一位置；不跨重启持久化（同 mottoPos 模式）。
-var knowledgePos struct {
-	x, y int
-	set  bool
-}
-
 // toggleKnowledge 知识卡片面板召唤/收起（快捷键 alt+9 与托盘「知识卡片」
-// 同一入口）：窗口不存在 → 建窗（置顶，记忆位置或默认居中；首屏数据由前端
-// load 拉取）；隐藏 → 读列表后 Show+Focus 并推 knowledge:hydrate（重新读库，
-// 前端重洗牌）；可见 → Hide。读库走 goroutine（busy_timeout 最坏 2s，不能卡
-// 主线程），完成后 InvokeAsync 回主线程发事件。
-func toggleKnowledge(app *application.App, svc *settingsui.Service) {
+// 同一入口）：窗口不存在 → 建窗（置顶，持久化几何或默认居中；首屏数据由
+// 前端 load 拉取）；隐藏 → 读列表后 Show+Focus 并推 knowledge:hydrate（重新
+// 读库，前端重洗牌）；可见 → Hide。读库走 goroutine（busy_timeout 最坏 2s，
+// 不能卡主线程），完成后 InvokeAsync 回主线程发事件。
+func toggleKnowledge(app *application.App, svc *settingsui.Service, st *store.Store) {
 	win := lookupWindow(app, "knowledge")
 	if win == nil {
-		createKnowledgeWindow(app)
+		createKnowledgeWindow(app, st)
 		return
 	}
 	if win.IsVisible() {
@@ -480,32 +537,40 @@ func toggleKnowledge(app *application.App, svc *settingsui.Service) {
 	}()
 }
 
-// createKnowledgeWindow 建知识卡片面板窗口（便签风格：无边框透明圆角
-// 420x560 恒置顶）。首屏数据由前端页面 load 经 Service.ListKnowledgeCards
-// 拉取——建窗后立即 EmitEvent 会在 webview 就绪前丢失（同语录面板时序教训）；
-// 此后每次召唤由 toggleKnowledge 推 knowledge:hydrate（此时窗口早已就绪）。
-func createKnowledgeWindow(app *application.App) {
+// createKnowledgeWindow 建知识卡片面板窗口（便签风格：无边框透明圆角，默认
+// 420x560 恒置顶；v5.3.0 起尺寸+位置读 settings.json 持久化几何，拖动/缩放
+// 经 tracker 防抖回写，同语录面板）。首屏数据由前端页面 load 经
+// Service.ListKnowledgeCards 拉取——建窗后立即 EmitEvent 会在 webview 就绪前
+// 丢失（同语录面板时序教训）；此后每次召唤由 toggleKnowledge 推
+// knowledge:hydrate（此时窗口早已就绪）。
+func createKnowledgeWindow(app *application.App, st *store.Store) {
+	const defW, defH = 420, 560
 	opts := application.WebviewWindowOptions{
 		Name:            "knowledge",
 		Title:           "bugzia-notes 知识卡片",
 		URL:             "/knowledge.html",
-		Width:           420,
-		Height:          560,
+		Width:           defW,
+		Height:          defH,
 		Frameless:       true,
 		BackgroundType:  application.BackgroundTypeTransparent,
 		DevToolsEnabled: true,
-		// 无记忆位置时不给 X/Y：默认 WindowCentered 主屏居中
+		// 无持久化几何时不给 X/Y：默认 WindowCentered 主屏居中
 	}
-	if knowledgePos.set {
-		opts.X, opts.Y = knowledgePos.x, knowledgePos.y
+	if g := panelRestoreGeom(st.Settings().KnowledgePanel, defW, defH); g.W > 0 {
+		opts.Width, opts.Height = g.W, g.H
+		opts.X, opts.Y = g.X, g.Y
 		opts.InitialPosition = application.WindowXY
 	}
 	win := app.Window.NewWithOptions(opts)
 	win.SetAlwaysOnTop(true)
-	win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
-		mx, my := win.Position()
-		knowledgePos.x, knowledgePos.y, knowledgePos.set = mx, my, true
-	})
+	knowledgeTrack := newPanelGeomTracker(st, func(s *model.Settings, g model.PanelGeom) { s.KnowledgePanel = g })
+	trackWin := func(*application.WindowEvent) {
+		x, y := win.Position()
+		w, h := win.Size()
+		knowledgeTrack.track(x, y, w, h)
+	}
+	win.OnWindowEvent(events.Common.WindowDidMove, trackWin)
+	win.OnWindowEvent(events.Common.WindowDidResize, trackWin)
 	win.Show()
 	win.Focus()
 }
