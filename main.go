@@ -407,9 +407,9 @@ func panelRestoreGeom(g model.PanelGeom, defW, defH int) model.PanelGeom {
 	return model.PanelGeom{X: g.X, Y: g.Y, W: w, H: h}
 }
 
-// mottoArea 语录面板当前显示区（v5.2.0）：main 侧权威，进程内不落盘。
-// alt+0/托盘「语录」固定 settled；alt+shift+0 召唤路径固定 draft、可见
-// 切换路径翻转。hydrate 载荷带 area，前端以载荷为准。
+// mottoArea 语录面板当前显示区（v5.2.0，v5.4.0 起召唤默认改为 draft）：
+// main 侧权威，进程内不落盘。alt+0/托盘「语录」召唤固定 draft；alt+shift+0
+// 召唤路径固定 draft、可见切换路径翻转。hydrate 载荷带 area，前端以载荷为准。
 var mottoArea = "settled"
 
 // hydrateMotto 按区读库并推 motto:hydrate（goroutine 读 + InvokeAsync 回主
@@ -427,12 +427,13 @@ func hydrateMotto(app *application.App, svc *settingsui.Service, area string) {
 
 // toggleMotto 语录面板召唤/收起（快捷键 alt+0 与托盘「语录」同一入口）：
 // 窗口不存在 → 建窗（置顶，记忆位置或默认居中；首屏数据由前端 load 拉取）
-// 并重置区为 settled；隐藏 → Show+Focus 后按区读库推 motto:hydrate（重新
-// 洗牌）；可见 → Hide。读库走 goroutine（hydrateMotto 内部处理，不卡主线程）。
+// 并重置区为 draft（v5.4.0 起召唤默认草稿区，原为 settled）；隐藏 →
+// Show+Focus 后按区读库推 motto:hydrate（重新洗牌）；可见 → Hide。读库走
+// goroutine（hydrateMotto 内部处理，不卡主线程）。
 func toggleMotto(app *application.App, svc *settingsui.Service, st *store.Store) {
 	win := lookupWindow(app, "motto")
 	if win == nil {
-		mottoArea = "settled"
+		mottoArea = "draft"
 		createMottoWindow(app, st)
 		return
 	}
@@ -440,10 +441,10 @@ func toggleMotto(app *application.App, svc *settingsui.Service, st *store.Store)
 		win.Hide()
 		return
 	}
-	mottoArea = "settled"
+	mottoArea = "draft"
 	win.Show()
 	win.Focus()
-	hydrateMotto(app, svc, "settled")
+	hydrateMotto(app, svc, "draft")
 }
 
 // toggleMottoArea 语录区切换（快捷键 alt+shift+0，v5.2.0）：窗口不存在或
@@ -803,9 +804,10 @@ func wireNoteEvents(app *application.App, ctl *wm.Controller, svc *settingsui.Se
 		}
 	})
 	on("motto:ready", func(m map[string]any) {
-		// 语录面板建窗入口是 alt+shift+0 时前端首屏 load 拉错区（load 固定
-		// settled）：ready 后按 main 侧权威区补推一次；settled 不推省一次读库
-		if mottoArea != "settled" {
+		// 前端首屏 load 固定拉 draft（v5.4.0 起召唤默认草稿区）：main 侧权威
+		// 区非 draft 时 ready 后补推一次；draft 不推省一次读库。现两建窗入口
+		//（alt+0/托盘、alt+shift+0）均为 draft，此推送为纯防御，保留应对未来入口
+		if mottoArea != "draft" {
 			hydrateMotto(app, svc, mottoArea)
 		}
 	})

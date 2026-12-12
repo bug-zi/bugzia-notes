@@ -16,7 +16,7 @@ const rootEl = document.getElementById("root");
 
 let items = []; // 洗牌后的展示序列
 let idx = 0;
-let area = "settled"; // 当前区（以 hydrate 载荷 area 为准）
+let area = "draft"; // 当前区（以 hydrate 载荷 area 为准；首屏 load 拉 draft，v5.4.0 召唤默认草稿区）
 let busy = false;     // 流转写库防连点
 
 function shuffle(arr) {
@@ -66,11 +66,11 @@ function apply(data) {
 
 async function load() {
   try {
-    apply(await wails.Call.ByName(NS + "ListMottos", "settled"));
+    apply(await wails.Call.ByName(NS + "ListMottos", "draft")); // v5.4.0 起召唤默认草稿区
   } catch (err) {
     apply({ items: [], error: "格言库读取失败" });
   }
-  wails.Events.Emit("motto:ready", {}); // 建窗入口是 alt+shift+0 时 main 据此补推 draft
+  wails.Events.Emit("motto:ready", {}); // main 侧权威区非 draft 时据此补推（防御，现两建窗入口均 draft）
 }
 
 wails.Events.On("motto:hydrate", (ev) => {

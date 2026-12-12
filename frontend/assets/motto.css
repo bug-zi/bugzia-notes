@@ -1,5 +1,6 @@
 /* 语录面板：便签风格移植（无边框透明玫红圆角白字，恒置顶悬浮）。
-   整面可拖动（--wails-draggable: drag），句子区超高内部滚动。 */
+   留白与底部按钮行可拖动（--wails-draggable: drag），正文/出处为划选区
+   （v5.4.0，no-drag + user-select:text），句子区超高内部滚动。 */
 
 /* 面板样式（v4.6.0）：设置窗口可调，JS 经 style.setProperty 覆写；
    此处为默认值（玫红 0.9，与 DefaultMottoStyle 一致） */
@@ -44,6 +45,9 @@ body {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  user-select: text;
+  --wails-draggable: no-drag;
+  cursor: text;
 }
 
 .motto-quote::-webkit-scrollbar {
@@ -60,10 +64,21 @@ body {
   margin-top: 10px;
   font-size: 12px;
   opacity: 0.78;
+  user-select: text;
+  --wails-draggable: no-drag;
+  cursor: text;
 }
 
 .motto-source:empty {
   display: none;
+}
+
+/* 正文/出处划选区样式（v5.4.0）：白底选区 + 玫红同源深字（底色 #C95877
+   深一档），玫红底可读；划选后 Ctrl+C 复制（WebView2 原生）。 */
+.motto-quote::selection,
+.motto-source::selection {
+  background: rgba(255, 255, 255, 0.92);
+  color: #a83b52;
 }
 
 .motto-hint {
