@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"os"
@@ -38,6 +38,28 @@ func TestUnderGoBuildTmp(t *testing.T) {
 		{"临时目录非 go-build", filepath.Join(tmp, "其他工具"), false},
 		{"临时目录本身", tmp, false},
 		{"普通项目目录", filepath.Join(tmp, "project", "bugzia-notes"), false},
+	}
+	// 现代布局：go run 产物在构建缓存 GOCACHE（默认 %LocalAppData%\go-build，
+	// <hash>-d 子目录），不在 Temp 下——2026-12-31 自启动劫持事故根因
+	if cache, err := os.UserCacheDir(); err == nil {
+		gb := filepath.Join(cache, "go-build")
+		cases = append(cases,
+			struct {
+				name string
+				dir  string
+				want bool
+			}{"构建缓存 go-build 内", filepath.Join(gb, "5b", "abc123-d", "bugzia-notes.exe"), true},
+			struct {
+				name string
+				dir  string
+				want bool
+			}{"构建缓存 go-build 更深层", filepath.Join(gb, "5b", "abc123-d", "data"), true},
+			struct {
+				name string
+				dir  string
+				want bool
+			}{"用户缓存非 go-build", filepath.Join(cache, "其他工具"), false},
+		)
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

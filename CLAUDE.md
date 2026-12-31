@@ -98,7 +98,17 @@ wails3 generate bindings  # 修改 internal/settingsui 服务后重新生成前�
 单进程多窗口：每张便签一个 Wails WebviewWindow（无边框透明，Name/Title = 便签 id，全局唯一）；权威便签列表在 Go 侧 `wm.Controller`，前端便签窗口是薄视图，事件协议所有载荷带 id 防多窗串台。
 
 ```
-main.go                  入口：单实例检查、托盘、快捷键、事件接线、拖动手势会话采样（50ms → DragLiveTick）、WindowOps 实现（wailsOps）
+main.go                  入口壳（~20 行）：仅持有 embed 资产并调用 app.Run（2026-12-30 目录归类，装配主线迁 internal/app/run.go）
+internal/app/            应用装配 + 桌面集成层（package app，9 文件约 1540 行）
+  run.go                   装配主线 Run(assets)：单实例→存储/图片GC→控制器/服务→应用/托盘→快捷键→便签恢复→更新检查→主循环→退出清理（原根 main() 逐语句迁入）
+  hotkeys.go               快捷键分派表 dispatchHotkey +（重）注册 rebindHotkeys
+  tray_windows.go          托盘菜单 initTray + 单例文档窗口（设置/回收站/更新日志/记事簿，openDocWindow 公共骨架）+ lookupWindow
+  panels.go                三面板（语录 v4.4.0 / 知识卡片 v5.1.0 / 便签设置面板 v4.7.0）+ 共享骨架：panelGeomTracker 几何防抖持久化（v5.3.0）、createTopPanelWindow 置顶面板建窗骨架（语录/知识卡片同构）、emitToPanel 面板事件推送；样式面板建窗逻辑不同构（进程内位置记忆+首开跟便签）独立实现
+  note_events.go           便签/面板前端事件 → 控制器接线（wireNoteEvents，所有载荷带 id）
+  assets.go                应用图标程序化生成 appIconBytes + 图片路由 pictureHandler（/picture/<名> 磸盘读取）
+  update_flow.go           自更新流程（检查节流/弹框/下载/替换脚本/失败兜底）
+  wailsops.go              WindowOps 接口的 Wails 实现（wailsOps：便签建窗/层级/hydrate 推送/GlideNote 弹开动画/拖动手势采样会话）
+  paths.go                 目录解析（appRelDir/configDir/pictureDir/cmdWorkDir/underGoBuildTmp）+ v1 遗留数据迁移（测试同迁 internal/app/main_test.go）
 internal/model/          NoteRecord / NoteSettings / 版本化文件形状与默认值
 internal/store/          notes.json + settings.json + done.json 读写（mutex + 400ms 防抖 + tmp/rename 原子写 + 损坏回退空表；done.json 立即写盘不走防抖）；picture.go 图片保存/引用提取/启动 GC（v4.2.0）
 internal/wm/             控制器（权威列表/CreateOrSummonFree 新建自由便签/SetTitle 标题/召唤语义/上限/防抖落盘）+ packTopLeft 装箱 + todo.go 待办解析渲染纯函数 + CheckTodo/RestoreDone/ApplyTodoCategories + WindowOps 接口
