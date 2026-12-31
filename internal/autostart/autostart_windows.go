@@ -76,18 +76,35 @@ func isStableExe(exePath string) bool {
 	return !underGoBuildTmp(filepath.Dir(exePath))
 }
 
-// underGoBuildTmp 判断目录是否位于系统临时目录下的 go-build* 内
-//（与 main.go 同款判定；go run 的临时产物也恰好叫 bugzia-notes.exe）。
+// underGoBuildTmp 判断目录是否位于 go 工具链构建产物的落点内（与 paths.go
+// 同款判定，两处实现刻意保持一致）。覆盖两类布局：旧版 %Temp%\go-build*；
+// Go 1.12 起的构建缓存 GOCACHE（默认 %LocalAppData%\go-build，go run /
+// go test 产物在 <hash>-d 子目录，exe 恰好也叫 bugzia-notes.exe——
+// 2026-12-31 自启动劫持事故根因：守卫原先只认 Temp，缓存里的 go run 产物
+// 被误判为稳定版）。
 func underGoBuildTmp(dir string) bool {
-	tmp := os.TempDir()
-	if tmp == "" {
-		return false
+	clean := filepath.Clean(dir)
+	for _, root := range goBuildRoots() {
+		rel, err := filepath.Rel(filepath.Clean(root), clean)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		if strings.Contains(root, "go-build") ||
+			strings.Contains(filepath.ToSlash(rel), "go-build") {
+			return true
+		}
 	}
-	rel, err := filepath.Rel(filepath.Clean(tmp), filepath.Clean(dir))
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return false
+	return false
+}
+
+// goBuildRoots go 构建产物候选根目录：系统临时目录 + 构建缓存目录
+//（os.UserCacheDir 取不到时只查临时目录）。
+func goBuildRoots() []string {
+	roots := []string{os.TempDir()}
+	if cache, err := os.UserCacheDir(); err == nil && cache != "" {
+		roots = append(roots, filepath.Join(cache, "go-build"))
 	}
-	return strings.Contains(filepath.ToSlash(rel), "go-build")
+	return roots
 }
 
 // SelfHeal 启动自愈：Run 值存在但数据与当前稳定版 exe 不符（exe 被挪动/
